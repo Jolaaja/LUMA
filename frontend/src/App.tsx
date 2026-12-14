@@ -16,9 +16,10 @@ type Budget = { id: number; category: string; period: string; amount: string }
 type TransactionDraft = { type: MoneyTransaction['type']; amount: string; category: string; description: string; transaction_date: string }
 type BudgetDraft = { category: string; period: string; amount: string }
 type SearchResult = { title: string; detail: string; view: 'today' | 'all' | 'notes' | 'goals' | 'finance'; action?: 'task' }
-type Preferences = { displayName: string; theme: 'dark' | 'light'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD' }
+type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD' }
 const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR' }
 function readPreferences(): Preferences { try { return { ...defaultPreferences, ...JSON.parse(localStorage.getItem('luma:preferences') || '{}') } } catch { return defaultPreferences } }
+function getAutomaticTheme(): 'dark' | 'light' { const hour = new Date().getHours(); return hour >= 18 || hour < 6 ? 'dark' : 'light' }
 const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', duration_minutes: 60, priority: 'medium' }
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const today = () => dateKey(new Date())
@@ -49,6 +50,8 @@ function App() {
   const [financeError, setFinanceError] = useState('')
   const [query, setQuery] = useState('')
   const [preferences, setPreferences] = useState<Preferences>(readPreferences)
+  const [automaticTheme, setAutomaticTheme] = useState<'dark' | 'light'>(getAutomaticTheme)
+  const resolvedTheme = preferences.theme === 'auto' ? automaticTheme : preferences.theme
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchIndex, setSearchIndex] = useState(0)
   const [view, setView] = useState<'overview' | 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all'>('overview')
@@ -62,13 +65,21 @@ function App() {
   function updatePreferences(next: Preferences) {
     setPreferences(next)
     localStorage.setItem('luma:preferences', JSON.stringify(next))
-    document.documentElement.dataset.theme = next.theme
   }
 
   useEffect(() => {
-    document.documentElement.dataset.theme = preferences.theme
+    if (preferences.theme !== 'auto') { return }
+    const syncAutomaticTheme = () => setAutomaticTheme(getAutomaticTheme())
+    syncAutomaticTheme()
+    const interval = window.setInterval(syncAutomaticTheme, 60_000)
+    window.addEventListener('focus', syncAutomaticTheme)
+    return () => { window.clearInterval(interval); window.removeEventListener('focus', syncAutomaticTheme) }
+  }, [preferences.theme])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme
     localStorage.setItem('luma:preferences', JSON.stringify(preferences))
-  }, [preferences])
+  }, [preferences, resolvedTheme])
 
   async function loadTasks() {
     setLoading(true); setError('')
@@ -312,9 +323,9 @@ function App() {
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
   const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
-  return <div className={`shell ${preferences.theme === 'light' ? 'theme-light' : ''}`}>
+  return <div className={`shell ${resolvedTheme === 'light' ? 'theme-light' : ''}`}>
     <aside className="sidebar">
-      <a className="brand" href="#today"><span className="brand-mark">l</span><span>LUMA<span className="brand-dot">.</span></span></a>
+      <a className="brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav">
         <button className={`nav-item ${view === 'overview' ? 'active' : ''}`} onClick={() => setView('overview')}><span className="nav-icon">⌂</span>Overview</button>
@@ -323,7 +334,7 @@ function App() {
         <button className={`nav-item ${view === 'habits' ? 'active' : ''}`} onClick={() => setView('habits')}><span className="nav-icon">✳</span>Habits</button>
         <button className={`nav-item ${view === 'notes' ? 'active' : ''}`} onClick={() => setView('notes')}><span className="nav-icon">▤</span>Notes</button>
         <button className={`nav-item ${view === 'goals' ? 'active' : ''}`} onClick={() => setView('goals')}><span className="nav-icon">↗</span>Goals</button>
-        <button className={`nav-item ${view === 'finance' ? 'active' : ''}`} onClick={() => setView('finance')}><span className="nav-icon">↗</span>Finance</button>
+        <button className={`nav-item ${view === 'finance' ? 'active' : ''}`} onClick={() => setView('finance')}><span className="nav-icon">Rp</span>Finance</button>
         <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>Insights</button>
         <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>Settings</button>
         <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>All tasks</button>
@@ -332,7 +343,7 @@ function App() {
     </aside>
 
     <main className="main">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> {view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks'}</div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder="Search everything"/><kbd>⌘ K</kbd></label><div className="avatar small" aria-label="Personal workspace">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div></div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> {view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks'}</div><div className="mobile-brand"><span className="brand-mark"><LumaMark /></span><strong>LUMA</strong></div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder="Search everything"/><kbd>⌘ K</kbd></label><div className="avatar small" aria-label="Personal workspace">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div></div></header>
       <div className="content">
         {error && <div className="error-banner"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
         {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={loading} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} /> : <>
@@ -576,7 +587,7 @@ function SettingsView({ preferences, onChange, data }: { preferences: Preference
   return <>
     <section className="settings-heading"><div><div className="eyebrow">MAKE THIS SPACE YOURS</div><h1>Settle into <span>your own rhythm.</span></h1><p>Preferences are saved in this browser.</p></div></section>
     <section className="settings-layout"><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>Your workspace</strong><small>A name for this personal space.</small></div></div><label className="settings-field">Display name<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
-      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>Appearance</strong><small>Choose a quieter or brighter canvas.</small></div></div><label className="settings-field">Theme<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">Dark</option><option value="light">Light</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>Appearance</strong><small>Choose a fixed theme or switch automatically at night.</small></div></div><label className="settings-field">Theme<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Auto · dark from 6 PM to 6 AM</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>Calendar rhythm</strong><small>Choose which day begins your week.</small></div></div><label className="settings-field">Week starts on<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>Monday</option><option value={0}>Sunday</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>Currency display</strong><small>Set how finance amounts are shown.</small></div></div><label className="settings-field">Currency<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">Indonesian Rupiah (IDR)</option><option value="USD">US Dollar (USD)</option></select></label><p className="settings-hint">Changing this label does not convert stored amounts.</p></article>
       <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>Your data, in your hands</strong><small>Download the records currently in your LUMA database.</small></div></div><button className="secondary-button" onClick={exportData}>Export data as JSON</button></article>
@@ -584,6 +595,10 @@ function SettingsView({ preferences, onChange, data }: { preferences: Preference
     <div className="settings-shortcuts"><span>QUICK KEYS</span><div><kbd>Ctrl / ⌘ K</kbd> Search everything</div><div><kbd>Esc</kbd> Close a dialog</div></div>
     <div className="bottom-note"><span>✦</span> These choices stay on this device.</div>
   </>
+}
+
+function LumaMark() {
+  return <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="luma-silver" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#fff"/><stop offset=".5" stopColor="#bdb8ae"/><stop offset="1" stopColor="#f8f6f1"/></linearGradient></defs><path d="M20 2.5c2.8 10.1 5 12.2 17.5 17.5C25 25.3 22.8 27.4 20 37.5 17.2 27.4 15 25.3 2.5 20 15 14.7 17.2 12.6 20 2.5Z" fill="url(#luma-silver)"/></svg>
 }
 
 export default App
