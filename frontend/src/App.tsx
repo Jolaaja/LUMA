@@ -1,23 +1,74 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import './App.css'
 
-type Task = { id: number; title: string; description: string | null; due_date: string | null; priority: 'low' | 'medium' | 'high'; completed: boolean; created_at?: string }
-type Draft = { title: string; description: string; due_date: string; priority: Task['priority'] }
-const blank: Draft = { title: '', description: '', due_date: '', priority: 'medium' }
-const today = () => new Date().toLocaleDateString('en-CA')
+type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
+type Draft = { title: string; description: string; due_date: string; schedule_date: string; schedule_time: string; duration_minutes: number; priority: Task['priority'] }
+type HabitCheckIn = { id: number; completed_on: string }
+type Habit = { id: number; title: string; description: string | null; target_per_week: number; check_ins: HabitCheckIn[] }
+type HabitDraft = { title: string; description: string; target_per_week: number }
+type Note = { id: number; title: string; content: string | null; category: string | null; tags: string[] | null; pinned: boolean; favorite: boolean; archived: boolean; updated_at: string }
+type NoteDraft = { title: string; content: string; category: string; tags: string[]; pinned: boolean; favorite: boolean; archived: boolean }
+type Milestone = { id: number; goal_id: number; title: string; completed: boolean }
+type Goal = { id: number; title: string; description: string | null; category: string | null; start_date: string; deadline: string | null; status: 'active' | 'completed' | 'paused'; milestones: Milestone[] }
+type GoalDraft = { title: string; description: string; category: string; start_date: string; deadline: string; status: Goal['status'] }
+type MoneyTransaction = { id: number; type: 'income' | 'expense'; amount: string; category: string; description: string | null; transaction_date: string }
+type Budget = { id: number; category: string; period: string; amount: string }
+type TransactionDraft = { type: MoneyTransaction['type']; amount: string; category: string; description: string; transaction_date: string }
+type BudgetDraft = { category: string; period: string; amount: string }
+type SearchResult = { title: string; detail: string; view: 'today' | 'all' | 'notes' | 'goals' | 'finance'; action?: 'task' }
+type Preferences = { displayName: string; theme: 'dark' | 'light'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD' }
+const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR' }
+function readPreferences(): Preferences { try { return { ...defaultPreferences, ...JSON.parse(localStorage.getItem('luma:preferences') || '{}') } } catch { return defaultPreferences } }
+const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', duration_minutes: 60, priority: 'medium' }
+const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+const today = () => dateKey(new Date())
+const fromDateKey = (key: string) => new Date(`${key}T12:00:00`)
+const moveDate = (key: string, amount: number) => { const date = fromDateKey(key); date.setDate(date.getDate() + amount); return dateKey(date) }
+const weekStart = (key: string, startsOn: 0 | 1 = 1) => { const date = fromDateKey(key); date.setDate(date.getDate() - ((date.getDay() - startsOn + 7) % 7)); return dateKey(date) }
+const weekDays = (key: string, startsOn: 0 | 1 = 1) => Array.from({ length: 7 }, (_, index) => moveDate(weekStart(key, startsOn), index))
+const longDate = (key: string) => fromDateKey(key).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+const dayNumber = (key: string) => fromDateKey(key).getDate()
 const fmt = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'No date'
 
 function App() {
   const [tasks, setTasks] = useState<Task[]>([])
+  const [habits, setHabits] = useState<Habit[]>([])
+  const [notes, setNotes] = useState<Note[]>([])
+  const [goals, setGoals] = useState<Goal[]>([])
+  const [transactions, setTransactions] = useState<MoneyTransaction[]>([])
+  const [budgets, setBudgets] = useState<Budget[]>([])
   const [loading, setLoading] = useState(true)
+  const [habitLoading, setHabitLoading] = useState(true)
+  const [noteLoading, setNoteLoading] = useState(true)
+  const [goalLoading, setGoalLoading] = useState(true)
+  const [financeLoading, setFinanceLoading] = useState(true)
   const [error, setError] = useState('')
+  const [habitError, setHabitError] = useState('')
+  const [noteError, setNoteError] = useState('')
+  const [goalError, setGoalError] = useState('')
+  const [financeError, setFinanceError] = useState('')
   const [query, setQuery] = useState('')
-  const [view, setView] = useState<'today' | 'all'>('today')
+  const [preferences, setPreferences] = useState<Preferences>(readPreferences)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchIndex, setSearchIndex] = useState(0)
+  const [view, setView] = useState<'overview' | 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all'>('overview')
+  const [selectedDate, setSelectedDate] = useState(today)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Task | null>(null)
   const [draft, setDraft] = useState<Draft>(blank)
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  function updatePreferences(next: Preferences) {
+    setPreferences(next)
+    localStorage.setItem('luma:preferences', JSON.stringify(next))
+    document.documentElement.dataset.theme = next.theme
+  }
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = preferences.theme
+    localStorage.setItem('luma:preferences', JSON.stringify(preferences))
+  }, [preferences])
 
   async function loadTasks() {
     setLoading(true); setError('')
@@ -28,26 +79,88 @@ function App() {
     } catch { setError('The API is not connected yet. Start the Laravel server and check your MySQL connection.') }
     finally { setLoading(false) }
   }
-  useEffect(() => { void loadTasks() }, [])
+  async function loadHabits() {
+    setHabitLoading(true); setHabitError('')
+    try {
+      const response = await fetch('/api/habits')
+      if (!response.ok) throw new Error()
+      setHabits(await response.json())
+    } catch { setHabitError('Could not load habits. Start the Laravel server and check your MySQL connection.') }
+    finally { setHabitLoading(false) }
+  }
+  async function loadNotes() {
+    setNoteLoading(true); setNoteError('')
+    try {
+      const response = await fetch('/api/notes')
+      if (!response.ok) throw new Error()
+      setNotes(await response.json())
+    } catch { setNoteError('Could not load notes. Start the Laravel server and check your MySQL connection.') }
+    finally { setNoteLoading(false) }
+  }
+  async function loadGoals() {
+    setGoalLoading(true); setGoalError('')
+    try {
+      const response = await fetch('/api/goals')
+      if (!response.ok) throw new Error()
+      setGoals(await response.json())
+    } catch { setGoalError('Could not load goals. Start the Laravel server and check your MySQL connection.') }
+    finally { setGoalLoading(false) }
+  }
+  async function loadFinance() {
+    setFinanceLoading(true); setFinanceError('')
+    try {
+      const [transactionResponse, budgetResponse] = await Promise.all([fetch('/api/transactions'), fetch('/api/budgets')])
+      if (!transactionResponse.ok || !budgetResponse.ok) throw new Error()
+      setTransactions(await transactionResponse.json()); setBudgets(await budgetResponse.json())
+    } catch { setFinanceError('Could not load finance data. Start the Laravel server and check your MySQL connection.') }
+    finally { setFinanceLoading(false) }
+  }
+  useEffect(() => { void loadTasks(); void loadHabits(); void loadNotes(); void loadGoals(); void loadFinance() }, [])
+  const searchResults = useMemo<SearchResult[]>(() => {
+    const term = query.trim().toLowerCase()
+    const results: SearchResult[] = []
+    if (!term || /^(add|new|create|task)/.test(term)) results.push({ title: 'Create a new task', detail: 'Quick action · Tasks', view: 'today', action: 'task' })
+    results.push(...tasks.filter(item => `${item.title} ${item.description || ''}`.toLowerCase().includes(term)).slice(0, 5).map(item => ({ title: item.title, detail: `Task · ${item.due_date ? fmt(item.due_date) : 'No due date'}`, view: 'all' as const })))
+    results.push(...notes.filter(item => `${item.title} ${item.content || ''} ${item.category || ''} ${(item.tags || []).join(' ')}`.toLowerCase().includes(term)).slice(0, 5).map(item => ({ title: item.title, detail: `Note · ${item.category || 'Personal'}`, view: 'notes' as const })))
+    results.push(...goals.filter(item => `${item.title} ${item.description || ''} ${item.category || ''}`.toLowerCase().includes(term)).slice(0, 4).map(item => ({ title: item.title, detail: `Goal · ${item.status}`, view: 'goals' as const })))
+    results.push(...transactions.filter(item => `${item.category} ${item.description || ''}`.toLowerCase().includes(term)).slice(0, 5).map(item => ({ title: item.description || item.category, detail: `${item.type === 'income' ? 'Income' : 'Expense'} · ${idr(item.amount, preferences.currency)}`, view: 'finance' as const })))
+    if (term) results.splice(0, results.length, ...results.filter(result => result.action || `${result.title} ${result.detail}`.toLowerCase().includes(term)))
+    return results.slice(0, 12)
+  }, [query, tasks, notes, goals, transactions, preferences.currency])
+  function selectSearchResult(result: SearchResult) {
+    setSearchOpen(false)
+    if (result.action === 'task') { setView('today'); startCreate(); return }
+    setView(result.view)
+  }
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchRef.current?.focus() }
-      if (event.key === 'Escape') setShowForm(false)
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(true); setSearchIndex(0) }
+      if (event.key === 'Escape') { setShowForm(false); setSearchOpen(false) }
     }
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
   }, [])
+  useEffect(() => {
+    if (!searchOpen) return
+    const handleNavigation = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); setSearchIndex(index => Math.min(index + 1, searchResults.length - 1)) }
+      if (event.key === 'ArrowUp') { event.preventDefault(); setSearchIndex(index => Math.max(0, index - 1)) }
+      if (event.key === 'Enter' && searchResults[searchIndex]) { event.preventDefault(); selectSearchResult(searchResults[searchIndex]) }
+    }
+    window.addEventListener('keydown', handleNavigation)
+    return () => window.removeEventListener('keydown', handleNavigation)
+  }, [searchOpen, searchResults, searchIndex])
 
   const visible = useMemo(() => tasks.filter(task => {
-    const matchesView = view === 'all' || !task.due_date || task.due_date <= today()
-    return matchesView && task.title.toLowerCase().includes(query.toLowerCase())
+    const matchesView = view !== 'today' || !task.due_date || task.due_date <= today()
+    return matchesView && `${task.title} ${task.description || ''}`.toLowerCase().includes(query.toLowerCase())
   }), [tasks, view, query])
   const openTasks = visible.filter(task => !task.completed)
   const doneTasks = visible.filter(task => task.completed)
   const completeCount = tasks.filter(task => task.completed && task.due_date === today()).length
 
-  function startCreate() { setEditing(null); setDraft({ ...blank, due_date: today() }); setShowForm(true) }
-  function startEdit(task: Task) { setEditing(task); setDraft({ title: task.title, description: task.description || '', due_date: task.due_date || '', priority: task.priority }); setShowForm(true) }
+  function startCreate(time = '') { const target = view === 'planner' ? selectedDate : today(); setEditing(null); setDraft({ ...blank, due_date: view === 'planner' ? target : today(), schedule_date: view === 'planner' ? target : '', schedule_time: time }); setShowForm(true) }
+  function startEdit(task: Task) { setEditing(task); setDraft({ title: task.title, description: task.description || '', due_date: task.due_date || '', schedule_date: task.schedule_date || '', schedule_time: task.schedule_time?.slice(0, 5) || '', duration_minutes: task.duration_minutes || 60, priority: task.priority }); setShowForm(true) }
   async function saveTask(event: FormEvent) {
     event.preventDefault(); if (!draft.title.trim()) return
     setSaving(true); setError('')
@@ -62,7 +175,7 @@ function App() {
   }
   async function toggleTask(task: Task) {
     try {
-      const response = await fetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...task, completed: !task.completed }) })
+      const response = await fetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...task, schedule_time: task.schedule_time?.slice(0, 5) || null, completed: !task.completed }) })
       if (!response.ok) throw new Error()
       const updated: Task = await response.json(); setTasks(current => current.map(item => item.id === task.id ? updated : item))
     } catch { setError('Could not update that task.') }
@@ -71,43 +184,406 @@ function App() {
     try { const response = await fetch(`/api/tasks/${task.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTasks(current => current.filter(item => item.id !== task.id)) }
     catch { setError('Could not delete that task.') }
   }
+  async function saveHabit(draft: HabitDraft, habit: Habit | null): Promise<boolean> {
+    setHabitError('')
+    try {
+      const response = await fetch(habit ? `/api/habits/${habit.id}` : '/api/habits', { method: habit ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(draft) })
+      if (!response.ok) throw new Error()
+      const saved: Habit = await response.json()
+      setHabits(current => habit ? current.map(item => item.id === saved.id ? saved : item) : [...current, saved])
+      return true
+    } catch { setHabitError('Could not save that habit. Please try again.'); return false }
+  }
+  async function deleteHabit(habit: Habit) {
+    if (!window.confirm(`Delete “${habit.title}” and its check-in history?`)) return
+    try {
+      const response = await fetch(`/api/habits/${habit.id}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error()
+      setHabits(current => current.filter(item => item.id !== habit.id))
+    } catch { setHabitError('Could not delete that habit.') }
+  }
+  async function toggleHabit(habit: Habit, date: string) {
+    const existing = habit.check_ins.find(entry => entry.completed_on === date)
+    try {
+      const response = await fetch(existing ? `/api/habits/${habit.id}/check-ins/${date}` : `/api/habits/${habit.id}/check-ins`, {
+        method: existing ? 'DELETE' : 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        ...(existing ? {} : { body: JSON.stringify({ completed_on: date }) }),
+      })
+      if (!response.ok) throw new Error()
+      const checkIn: HabitCheckIn | null = existing ? null : await response.json()
+      setHabits(current => current.map(item => item.id !== habit.id ? item : { ...item, check_ins: existing ? item.check_ins.filter(entry => entry.completed_on !== date) : [...item.check_ins, checkIn!] }))
+    } catch { setHabitError('Could not update that check-in.') }
+  }
+  async function saveNote(draft: NoteDraft, note: Note | null): Promise<Note | null> {
+    setNoteError('')
+    try {
+      const response = await fetch(note ? `/api/notes/${note.id}` : '/api/notes', { method: note ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim() }) })
+      if (!response.ok) throw new Error()
+      const saved: Note = await response.json()
+      setNotes(current => note ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      return saved
+    } catch { setNoteError('Could not save that note. Please try again.'); return null }
+  }
+  async function updateNote(note: Note, changes: Partial<NoteDraft>) {
+    await saveNote({ title: note.title, content: note.content || '', category: note.category || '', tags: note.tags || [], pinned: note.pinned, favorite: note.favorite, archived: note.archived, ...changes }, note)
+  }
+  async function deleteNote(note: Note) {
+    if (!window.confirm(`Delete “${note.title}”?`)) return
+    try {
+      const response = await fetch(`/api/notes/${note.id}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error()
+      setNotes(current => current.filter(item => item.id !== note.id))
+    } catch { setNoteError('Could not delete that note.') }
+  }
+  async function saveGoal(draft: GoalDraft, goal: Goal | null): Promise<Goal | null> {
+    setGoalError('')
+    try {
+      const response = await fetch(goal ? `/api/goals/${goal.id}` : '/api/goals', { method: goal ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, deadline: draft.deadline || null }) })
+      if (!response.ok) throw new Error()
+      const saved: Goal = await response.json()
+      setGoals(current => goal ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      return saved
+    } catch { setGoalError('Could not save that goal. Check the date fields and try again.'); return null }
+  }
+  async function deleteGoal(goal: Goal) {
+    if (!window.confirm(`Delete “${goal.title}” and its milestones?`)) return
+    try {
+      const response = await fetch(`/api/goals/${goal.id}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error()
+      setGoals(current => current.filter(item => item.id !== goal.id))
+    } catch { setGoalError('Could not delete that goal.') }
+  }
+  async function saveMilestone(goal: Goal, title: string): Promise<boolean> {
+    try {
+      const response = await fetch(`/api/goals/${goal.id}/milestones`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title }) })
+      if (!response.ok) throw new Error()
+      const milestone: Milestone = await response.json()
+      setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: [...item.milestones, milestone] } : item))
+      return true
+    } catch { setGoalError('Could not add that milestone.'); return false }
+  }
+  async function toggleMilestone(goal: Goal, milestone: Milestone) {
+    try {
+      const response = await fetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title: milestone.title, completed: !milestone.completed }) })
+      if (!response.ok) throw new Error()
+      const updated: Milestone = await response.json()
+      setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: item.milestones.map(entry => entry.id === updated.id ? updated : entry) } : item))
+    } catch { setGoalError('Could not update that milestone.') }
+  }
+  async function deleteMilestone(goal: Goal, milestone: Milestone) {
+    try {
+      const response = await fetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error()
+      setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: item.milestones.filter(entry => entry.id !== milestone.id) } : item))
+    } catch { setGoalError('Could not remove that milestone.') }
+  }
+  async function saveTransaction(draft: TransactionDraft, transaction: MoneyTransaction | null): Promise<MoneyTransaction | null> {
+    setFinanceError('')
+    try {
+      const response = await fetch(transaction ? `/api/transactions/${transaction.id}` : '/api/transactions', { method: transaction ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, amount: Number(draft.amount), description: draft.description || null }) })
+      if (!response.ok) throw new Error()
+      const saved: MoneyTransaction = await response.json()
+      setTransactions(current => transaction ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      return saved
+    } catch { setFinanceError('Could not save that transaction. Check the amount and try again.'); return null }
+  }
+  async function deleteTransaction(transaction: MoneyTransaction) {
+    if (!window.confirm(`Delete this ${transaction.type}?`)) return
+    try { const response = await fetch(`/api/transactions/${transaction.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTransactions(current => current.filter(item => item.id !== transaction.id)) }
+    catch { setFinanceError('Could not delete that transaction.') }
+  }
+  async function saveBudget(draft: BudgetDraft, budget: Budget | null): Promise<Budget | null> {
+    setFinanceError('')
+    try {
+      const response = await fetch(budget ? `/api/budgets/${budget.id}` : '/api/budgets', { method: budget ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, amount: Number(draft.amount) }) })
+      if (!response.ok) throw new Error()
+      const saved: Budget = await response.json()
+      setBudgets(current => current.some(item => item.id === saved.id) ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      return saved
+    } catch { setFinanceError('Could not save that budget. Check the amount and try again.'); return null }
+  }
+  async function deleteBudget(budget: Budget) {
+    if (!window.confirm(`Delete the ${budget.category} budget?`)) return
+    try { const response = await fetch(`/api/budgets/${budget.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setBudgets(current => current.filter(item => item.id !== budget.id)) }
+    catch { setFinanceError('Could not delete that budget.') }
+  }
 
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
   const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
-  return <div className="shell">
+  return <div className={`shell ${preferences.theme === 'light' ? 'theme-light' : ''}`}>
     <aside className="sidebar">
       <a className="brand" href="#today"><span className="brand-mark">l</span><span>LUMA<span className="brand-dot">.</span></span></a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav">
+        <button className={`nav-item ${view === 'overview' ? 'active' : ''}`} onClick={() => setView('overview')}><span className="nav-icon">⌂</span>Overview</button>
         <button className={`nav-item ${view === 'today' ? 'active' : ''}`} onClick={() => setView('today')}><span className="nav-icon">◷</span>Today<span className="nav-count">{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length}</span></button>
+        <button className={`nav-item ${view === 'planner' ? 'active' : ''}`} onClick={() => setView('planner')}><span className="nav-icon">▦</span>Planner</button>
+        <button className={`nav-item ${view === 'habits' ? 'active' : ''}`} onClick={() => setView('habits')}><span className="nav-icon">✳</span>Habits</button>
+        <button className={`nav-item ${view === 'notes' ? 'active' : ''}`} onClick={() => setView('notes')}><span className="nav-icon">▤</span>Notes</button>
+        <button className={`nav-item ${view === 'goals' ? 'active' : ''}`} onClick={() => setView('goals')}><span className="nav-icon">↗</span>Goals</button>
+        <button className={`nav-item ${view === 'finance' ? 'active' : ''}`} onClick={() => setView('finance')}><span className="nav-icon">↗</span>Finance</button>
+        <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>Insights</button>
+        <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>Settings</button>
         <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>All tasks</button>
       </nav>
-      <div className="sidebar-bottom"><div className="avatar">L</div><div className="profile-copy"><strong>Your workspace</strong><span>Personal</span></div><span className="profile-more">···</span></div>
+      <div className="sidebar-bottom"><div className="avatar">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div><div className="profile-copy"><strong>{preferences.displayName}</strong><span>Personal</span></div><span className="profile-more">···</span></div>
     </aside>
 
     <main className="main">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> {view === 'today' ? 'Today' : 'Tasks'}</div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tasks"/><kbd>⌘ K</kbd></label><div className="avatar small" aria-label="Personal workspace">L</div></div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> {view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks'}</div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder="Search everything"/><kbd>⌘ K</kbd></label><div className="avatar small" aria-label="Personal workspace">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div></div></header>
       <div className="content">
-        <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>let’s make today count.</span></h1><p>A little clarity goes a long way.</p></div><button className="primary-button" onClick={startCreate}><span>＋</span> New task</button></section>
-        <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
         {error && <div className="error-banner"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
-        <section className="task-section"><div className="section-heading"><div><h2>{view === 'today' ? 'Today’s focus' : 'All tasks'} <span className="count-pill">{openTasks.length}</span></h2><p>{view === 'today' ? 'The important things, in one place.' : 'Everything you’re keeping track of.'}</p></div><button className="text-button" onClick={startCreate}>＋ Add task</button></div>
+        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={loading} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} /> : <>
+        <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>let’s make today count.</span></h1><p>A little clarity goes a long way.</p></div><button className="primary-button" onClick={() => startCreate()}><span>＋</span> New task</button></section>
+        <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
+        <section className="task-section"><div className="section-heading"><div><h2>{view === 'today' ? 'Today’s focus' : 'All tasks'} <span className="count-pill">{openTasks.length}</span></h2><p>{view === 'today' ? 'The important things, in one place.' : 'Everything you’re keeping track of.'}</p></div><button className="text-button" onClick={() => startCreate()}>＋ Add task</button></div>
           {loading ? <div className="empty-state"><div className="loader"/><span>Getting things ready…</span></div> : <>
             <div className="task-list">{openTasks.map(task => <TaskRow key={task.id} task={task} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask}/>)}</div>
-            {!openTasks.length && <div className="empty-state"><span className="empty-spark">✳</span><strong>{query ? 'No matching tasks' : 'Nothing urgent on your list'}</strong><span>{query ? 'Try another search.' : 'Enjoy the space, or add a task for later.'}</span>{!query && <button className="text-button" onClick={startCreate}>＋ Create a task</button>}</div>}
+            {!openTasks.length && <div className="empty-state"><span className="empty-spark">✳</span><strong>{query ? 'No matching tasks' : 'Nothing urgent on your list'}</strong><span>{query ? 'Try another search.' : 'Enjoy the space, or add a task for later.'}</span>{!query && <button className="text-button" onClick={() => startCreate()}>＋ Create a task</button>}</div>}
             {doneTasks.length > 0 && <div className="completed-section"><div className="completed-heading">COMPLETED <span>{doneTasks.length}</span></div>{doneTasks.map(task => <TaskRow key={task.id} task={task} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask}/>)}</div>}
           </>}
         </section>
         <div className="bottom-note"><span>✦</span> Make room for what matters.</div>
+        </>}
       </div>
     </main>
-    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
+    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><div className="field-row schedule-row"><label className="field-label">Schedule date<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">Start time<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">Duration<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>1.5 hours</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
+        {searchOpen && <div className="command-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}><section className="command-palette"><div className="command-search"><span>⌕</span><input autoFocus value={query} onChange={event => { setQuery(event.target.value); setSearchIndex(0) }} placeholder="Search tasks, notes, goals, transactions…"/><kbd>ESC</kbd></div><div className="command-results">{searchResults.length ? searchResults.map((result, index) => <button className={`command-result ${searchIndex === index ? 'active' : ''}`} key={`${result.view}-${result.title}-${index}`} onMouseEnter={() => setSearchIndex(index)} onClick={() => selectSearchResult(result)}><span className="command-result-icon">{result.action ? '＋' : result.view === 'today' || result.view === 'all' ? '☷' : result.view === 'notes' ? '▤' : result.view === 'goals' ? '↗' : 'Rp'}</span><span><strong>{result.title}</strong><small>{result.detail}</small></span><span className="command-enter">↵</span></button>) : <div className="command-empty">No matching items yet.</div>}</div><div className="command-footer"><span>↑↓ Navigate</span><span>↵ Open</span><span>Esc Close</span></div></section></div>}
   </div>
 }
 
 function TaskRow({ task, onToggle, onEdit, onDelete }: { task: Task; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void }) {
   return <article className={`task-row ${task.completed ? 'is-complete' : ''}`}><button className="check-button" onClick={() => onToggle(task)} aria-label={task.completed ? 'Mark incomplete' : 'Complete task'}>{task.completed && '✓'}</button><button className="task-title-button" onClick={() => onEdit(task)}><span className="task-title">{task.title}</span>{task.description && <span className="task-description">{task.description}</span>}</button><span className={`priority-dot ${task.priority}`} title={`${task.priority} priority`}/><span className="task-date">{fmt(task.due_date)}</span><div className="row-actions"><button onClick={() => onEdit(task)} aria-label="Edit task">✎</button><button onClick={() => onDelete(task)} aria-label="Delete task">×</button></div></article>
+}
+
+function PlannerView({ tasks, loading, selectedDate, query, weekStartsOn, onSelectDate, onMoveWeek, onCreate, onCreateAt, onToggle, onEdit, onDelete }: { tasks: Task[]; loading: boolean; selectedDate: string; query: string; weekStartsOn: 0 | 1; onSelectDate: (date: string) => void; onMoveWeek: (amount: number) => void; onCreate: () => void; onCreateAt: (time: string) => void; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void }) {
+  const days = weekDays(selectedDate, weekStartsOn)
+  const start = fromDateKey(days[0])
+  const end = fromDateKey(days[6])
+  const weekLabel = start.getMonth() === end.getMonth()
+    ? `${start.toLocaleDateString('en-US', { month: 'long' })} ${start.getDate()} – ${end.getDate()}, ${end.getFullYear()}`
+    : `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+  const dayTasks = tasks.filter(task => (task.schedule_date || task.due_date) === selectedDate && task.title.toLowerCase().includes(query.toLowerCase()))
+  const anytime = dayTasks.filter(task => !task.schedule_time).sort((a, b) => Number(a.completed) - Number(b.completed))
+  const timed = dayTasks.filter(task => task.schedule_time).sort((a, b) => (a.schedule_time || '').localeCompare(b.schedule_time || ''))
+  const hours = Array.from({ length: 24 }, (_, index) => index)
+  const countFor = (date: string) => tasks.filter(task => !task.completed && (task.schedule_date || task.due_date) === date).length
+  return <>
+    <section className="planner-heading"><div><div className="eyebrow">MAKE SPACE FOR WHAT MATTERS</div><h1>Your week, <span>with room to breathe.</span></h1><p>Plan gently. Leave a little space between things.</p></div><button className="primary-button" onClick={onCreate}><span>＋</span> Plan a task</button></section>
+    <section className="planner-panel"><div className="planner-toolbar"><div className="week-controls"><button onClick={() => onMoveWeek(-1)} aria-label="Previous week">‹</button><button onClick={() => onMoveWeek(1)} aria-label="Next week">›</button><strong>{weekLabel}</strong></div><button className="today-button" onClick={() => onSelectDate(today())}>Today</button></div>
+      <div className="week-strip">{days.map(date => <button key={date} className={`week-day ${date === selectedDate ? 'selected' : ''} ${date === today() ? 'is-today' : ''}`} onClick={() => onSelectDate(date)}><span>{fromDateKey(date).toLocaleDateString('en-US', { weekday: 'short' })}</span><strong>{dayNumber(date)}</strong><i>{countFor(date) > 0 ? countFor(date) : ''}</i></button>)}</div>
+      <div className="agenda-heading"><div><span className="eyebrow">DAY PLAN</span><h2>{longDate(selectedDate)}</h2></div><span className="agenda-count">{dayTasks.length} {dayTasks.length === 1 ? 'item' : 'items'}</span></div>
+      {loading ? <div className="empty-state"><div className="loader"/><span>Loading your agenda…</span></div> : <>
+        {anytime.length > 0 && <div className="anytime-group"><div className="anytime-label">ANYTIME</div>{anytime.map(task => <PlannerTask key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}</div>}
+        <div className="timeline">{hours.map(hour => { const hourTasks = timed.filter(task => Number(task.schedule_time?.slice(0, 2)) === hour); return <div className="time-slot" key={hour}><div className="time-label">{new Date(2000, 0, 1, hour).toLocaleTimeString('en-US', { hour: 'numeric', hour12: true })}</div><div className="slot-content">{hourTasks.map(task => <PlannerTask key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}<button className="slot-add" onClick={() => onCreateAt(`${String(hour).padStart(2, '0')}:00`)} aria-label={`Add task at ${hour}:00`}>＋</button></div></div> })}</div>
+        {dayTasks.length === 0 && <div className="planner-empty"><span>✳</span><strong>A clear day is a good plan, too.</strong><button className="text-button" onClick={onCreate}>＋ Add something to this day</button></div>}
+      </>}
+    </section>
+    <div className="bottom-note"><span>✦</span> Give your plans a little breathing room.</div>
+  </>
+}
+
+function PlannerTask({ task, onToggle, onEdit, onDelete }: { task: Task; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void }) {
+  return <article className={`planner-task ${task.completed ? 'is-complete' : ''}`}><button className="check-button" onClick={() => onToggle(task)} aria-label={task.completed ? 'Mark incomplete' : 'Complete task'}>{task.completed && '✓'}</button><button className="planner-task-main" onClick={() => onEdit(task)}><strong>{task.title}</strong><span>{task.schedule_time ? `${task.schedule_time.slice(0, 5)} · ${task.duration_minutes || 60} min` : task.description || 'Due this day'}</span></button><span className={`priority-dot ${task.priority}`} title={`${task.priority} priority`}/><div className="row-actions"><button onClick={() => onEdit(task)} aria-label="Edit task">✎</button><button onClick={() => onDelete(task)} aria-label="Delete task">×</button></div></article>
+}
+
+function HabitsView({ habits, loading, error, onRetry, onSave, onToggle, onDelete, weekStartsOn }: { habits: Habit[]; loading: boolean; error: string; onRetry: () => void; onSave: (draft: HabitDraft, habit: Habit | null) => Promise<boolean>; onToggle: (habit: Habit, date: string) => void; onDelete: (habit: Habit) => void; weekStartsOn: 0 | 1 }) {
+  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<Habit | null>(null)
+  const [draft, setDraft] = useState<HabitDraft>({ title: '', description: '', target_per_week: 7 })
+  const [saving, setSaving] = useState(false)
+  const days = weekDays(today(), weekStartsOn)
+  const completions = habits.reduce((sum, habit) => sum + habit.check_ins.filter(entry => entry.completed_on >= days[0] && entry.completed_on <= days[6]).length, 0)
+  const weeklyTarget = habits.reduce((sum, habit) => sum + habit.target_per_week, 0)
+  const weekProgress = weeklyTarget ? Math.min(100, Math.round(completions / weeklyTarget * 100)) : 0
+  function createHabit() { setEditing(null); setDraft({ title: '', description: '', target_per_week: 7 }); setShowForm(true) }
+  function editHabit(habit: Habit) { setEditing(habit); setDraft({ title: habit.title, description: habit.description || '', target_per_week: habit.target_per_week }); setShowForm(true) }
+  async function submit(event: FormEvent) { event.preventDefault(); setSaving(true); const saved = await onSave({ ...draft, title: draft.title.trim() }, editing); setSaving(false); if (saved) setShowForm(false) }
+  return <>
+    <section className="habits-heading"><div><div className="eyebrow">SMALL THINGS, DONE OFTEN</div><h1>Keep a promise <span>to yourself.</span></h1><p>Consistency is built one ordinary day at a time.</p></div><button className="primary-button" onClick={createHabit}><span>＋</span> New habit</button></section>
+    <section className="habit-summary"><div><span className="summary-icon">✳</span><div><strong>{completions} small wins this week</strong><span>{habits.length ? `${weeklyTarget} check-ins is your weekly rhythm` : 'Create a habit to begin tracking'}</span></div></div><div className="habit-progress"><div className="progress-track"><span style={{ width: `${weekProgress}%` }}/></div><span>{weekProgress}%</span></div></section>
+    {error && <div className="error-banner"><span>{error}</span><button onClick={onRetry}>Retry</button></div>}
+    {loading ? <div className="empty-state"><div className="loader"/><span>Loading your habits…</span></div> : habits.length === 0 ? <div className="empty-state habits-empty"><span className="empty-spark">✳</span><strong>Make a little room for a good thing.</strong><span>Start with one habit you’d like to make part of your week.</span><button className="text-button" onClick={createHabit}>＋ Create your first habit</button></div> : <div className="habit-grid">{habits.map(habit => <HabitCard key={habit.id} habit={habit} days={days} onToggle={onToggle} onEdit={editHabit} onDelete={onDelete}/>)}</div>}
+    <div className="bottom-note"><span>✦</span> Progress is a practice, not a performance.</div>
+    {showForm && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={submit}><div className="modal-top"><div><span className="eyebrow">A SMALL PROMISE</span><h2>{editing ? 'Shape your habit' : 'What would you like to repeat?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Habit name<input autoFocus required maxLength={120} placeholder="e.g. Read for ten minutes" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })}/></label><label className="field-label">Why it matters <textarea rows={3} maxLength={1000} placeholder="A short note for future you (optional)" value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })}/></label><label className="field-label">A gentle weekly target<select value={draft.target_per_week} onChange={event => setDraft({ ...draft, target_per_week: Number(event.target.value) })}>{[1, 2, 3, 4, 5, 6, 7].map(number => <option value={number} key={number}>{number} {number === 1 ? 'time' : 'times'} per week</option>)}</select></label><div className="modal-footer"><span>Your check-ins stay on this device’s database.</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save habit' : 'Add habit'}</button></div></form></div>}
+  </>
+}
+
+function HabitCard({ habit, days, onToggle, onEdit, onDelete }: { habit: Habit; days: string[]; onToggle: (habit: Habit, date: string) => void; onEdit: (habit: Habit) => void; onDelete: (habit: Habit) => void }) {
+  const checked = new Set(habit.check_ins.map(entry => entry.completed_on))
+  const weeklyCount = days.filter(date => checked.has(date)).length
+  let streakDate = checked.has(today()) ? today() : moveDate(today(), -1)
+  let streak = 0
+  while (checked.has(streakDate)) { streak += 1; streakDate = moveDate(streakDate, -1) }
+  const percent = Math.min(100, Math.round(weeklyCount / habit.target_per_week * 100))
+  return <article className="habit-card"><div className="habit-card-top"><div className="habit-symbol">✳</div><div className="habit-actions"><button onClick={() => onEdit(habit)} aria-label={`Edit ${habit.title}`}>✎</button><button onClick={() => onDelete(habit)} aria-label={`Delete ${habit.title}`}>×</button></div></div><h2>{habit.title}</h2>{habit.description && <p>{habit.description}</p>}<div className="habit-stats"><span><strong>{streak}</strong> day streak</span><span><strong>{weeklyCount}/{habit.target_per_week}</strong> this week</span></div><div className="habit-week">{days.map(date => { const isChecked = checked.has(date); const future = date > today(); return <button key={date} className={`habit-day ${isChecked ? 'checked' : ''} ${future ? 'future' : ''}`} disabled={future} onClick={() => onToggle(habit, date)} aria-label={`${longDate(date)}${isChecked ? ', completed' : ', not completed'}`} title={longDate(date)}><span>{fromDateKey(date).toLocaleDateString('en-US', { weekday: 'narrow' })}</span><i>{isChecked ? '✓' : dayNumber(date)}</i></button> })}</div><div className="habit-meter"><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><span>{percent}%</span></div></article>
+}
+
+function NotesView({ notes, loading, error, onRetry, onSave, onUpdate, onDelete }: { notes: Note[]; loading: boolean; error: string; onRetry: () => void; onSave: (draft: NoteDraft, note: Note | null) => Promise<Note | null>; onUpdate: (note: Note, changes: Partial<NoteDraft>) => Promise<void>; onDelete: (note: Note) => void }) {
+  const [showArchived, setShowArchived] = useState(false)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [draft, setDraft] = useState<NoteDraft>({ title: '', content: '', category: '', tags: [], pinned: false, favorite: false, archived: false })
+  const [tagsText, setTagsText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const visible = notes.filter(note => note.archived === showArchived)
+  const selected = notes.find(note => note.id === selectedId) || null
+  useEffect(() => {
+    if (selected) { setDraft({ title: selected.title, content: selected.content || '', category: selected.category || '', tags: selected.tags || [], pinned: selected.pinned, favorite: selected.favorite, archived: selected.archived }); setTagsText((selected.tags || []).join(', ')) }
+    else if (selectedId === null) { setDraft({ title: '', content: '', category: '', tags: [], pinned: false, favorite: false, archived: false }); setTagsText('') }
+  }, [selectedId, selected])
+  function createNote() { setSelectedId(null); setDraft({ title: '', content: '', category: '', tags: [], pinned: false, favorite: false, archived: false }); setTagsText('') }
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (!draft.title.trim()) return
+    setSaving(true)
+    const saved = await onSave(draft, selected)
+    setSaving(false)
+    if (saved) setSelectedId(saved.id)
+  }
+  async function flag(changes: Partial<NoteDraft>) {
+    if (!selected) { setDraft(current => ({ ...current, ...changes })); return }
+    const saved = await onSave(draft, selected)
+    if (saved) await onUpdate(saved, changes)
+  }
+  const dirty = selected ? draft.title !== selected.title || draft.content !== (selected.content || '') || draft.category !== (selected.category || '') || JSON.stringify(draft.tags) !== JSON.stringify(selected.tags || []) : Boolean(draft.title || draft.content || draft.category)
+  return <>
+    <section className="notes-heading"><div><div className="eyebrow">A PLACE TO PUT IT DOWN</div><h1>Notes for <span>the in-between.</span></h1><p>Thoughts, lists, and little things worth remembering.</p></div><button className="primary-button" onClick={createNote}><span>＋</span> New note</button></section>
+    {error && <div className="error-banner"><span>{error}</span><button onClick={onRetry}>Retry</button></div>}
+    <section className="notes-layout"><aside className="notes-list-panel"><div className="notes-list-toolbar"><div className="notes-filters"><button className={!showArchived ? 'selected' : ''} onClick={() => { setShowArchived(false); setSelectedId(null) }}>Active</button><button className={showArchived ? 'selected' : ''} onClick={() => { setShowArchived(true); setSelectedId(null) }}>Archive</button></div><span>{visible.length}</span></div>{loading ? <div className="notes-list-empty">Loading notes…</div> : visible.length === 0 ? <div className="notes-list-empty">{showArchived ? 'No archived notes.' : 'Your notes will live here.'}</div> : <div className="notes-list">{visible.map(note => <button key={note.id} className={`note-list-item ${selectedId === note.id ? 'selected' : ''}`} onClick={() => setSelectedId(note.id)}><div className="note-list-top"><strong>{note.title}</strong><span>{note.pinned ? '⌖' : ''}{note.favorite ? '★' : ''}</span></div><span className="note-snippet">{note.content || 'No additional text'}</span><div className="note-list-meta"><span>{note.category || 'Personal'}</span><span>{fmt(note.updated_at.slice(0, 10))}</span></div></button>)}</div>}</aside>
+      <form className="note-editor" onSubmit={save}>{selected || draft.title || draft.content || draft.category || selectedId === null ? <>
+        <div className="note-editor-toolbar"><span className="note-save-status">{dirty ? 'Unsaved changes' : selected ? `Saved ${fmt(selected.updated_at.slice(0, 10))}` : 'New note'}</span><div className="note-editor-actions">{selected && <><button type="button" className={selected.pinned ? 'enabled' : ''} onClick={() => void flag({ pinned: !selected.pinned })} aria-label="Pin note">⌖</button><button type="button" className={selected.favorite ? 'enabled' : ''} onClick={() => void flag({ favorite: !selected.favorite })} aria-label="Favorite note">★</button><button type="button" onClick={() => { void flag({ archived: !selected.archived }); setSelectedId(null) }} aria-label={selected.archived ? 'Restore note' : 'Archive note'}>{selected.archived ? '↶' : '□'}</button><button type="button" className="note-delete" onClick={() => { onDelete(selected); setSelectedId(null) }} aria-label="Delete note">×</button></>}<button className="note-save-button" disabled={saving || !draft.title.trim()}>{saving ? 'Saving…' : 'Save note'}</button></div></div>
+        <input className="note-title-input" required maxLength={180} placeholder="Untitled note" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })}/><div className="note-meta-inputs"><input placeholder="Category" maxLength={60} value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}/><input placeholder="Tags, separated by commas" value={tagsText} onChange={event => { setTagsText(event.target.value); setDraft({ ...draft, tags: event.target.value.split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 12) }) }}/></div><textarea className="note-content-input" placeholder="Start wherever you are…" value={draft.content} onChange={event => setDraft({ ...draft, content: event.target.value })}/><div className="note-editor-footer">{draft.tags.map(tag => <span key={tag}>#{tag}</span>)}<span className="note-word-count">{draft.content.trim() ? draft.content.trim().split(/\s+/).length : 0} words</span></div>
+      </> : <div className="note-blank"><span>▤</span><strong>Choose a note to settle into it.</strong><button type="button" className="text-button" onClick={createNote}>＋ Start a new note</button></div>}</form>
+    </section>
+    <div className="bottom-note"><span>✦</span> Let your thoughts land somewhere.</div>
+  </>
+}
+
+function GoalsView({ goals, loading, error, onRetry, onSave, onDelete, onSaveMilestone, onToggleMilestone, onDeleteMilestone }: { goals: Goal[]; loading: boolean; error: string; onRetry: () => void; onSave: (draft: GoalDraft, goal: Goal | null) => Promise<Goal | null>; onDelete: (goal: Goal) => void; onSaveMilestone: (goal: Goal, title: string) => Promise<boolean>; onToggleMilestone: (goal: Goal, milestone: Milestone) => void; onDeleteMilestone: (goal: Goal, milestone: Milestone) => void }) {
+  const [statusFilter, setStatusFilter] = useState<'all' | Goal['status']>('active')
+  const [editing, setEditing] = useState<Goal | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [draft, setDraft] = useState<GoalDraft>({ title: '', description: '', category: '', start_date: today(), deadline: '', status: 'active' })
+  const [addingMilestone, setAddingMilestone] = useState<number | null>(null)
+  const [milestoneTitle, setMilestoneTitle] = useState('')
+  const visible = goals.filter(goal => statusFilter === 'all' || goal.status === statusFilter)
+  const activeGoals = goals.filter(goal => goal.status === 'active').length
+  function createGoal() { setEditing(null); setDraft({ title: '', description: '', category: '', start_date: today(), deadline: '', status: 'active' }); setShowForm(true) }
+  function editGoal(goal: Goal) { setEditing(goal); setDraft({ title: goal.title, description: goal.description || '', category: goal.category || '', start_date: goal.start_date, deadline: goal.deadline || '', status: goal.status }); setShowForm(true) }
+  async function submit(event: FormEvent) { event.preventDefault(); setSaving(true); const goal = await onSave({ ...draft, title: draft.title.trim(), category: draft.category.trim() }, editing); setSaving(false); if (goal) setShowForm(false) }
+  async function addMilestone(event: FormEvent, goal: Goal) { event.preventDefault(); if (!milestoneTitle.trim()) return; const saved = await onSaveMilestone(goal, milestoneTitle.trim()); if (saved) { setMilestoneTitle(''); setAddingMilestone(null) } }
+  return <>
+    <section className="goals-heading"><div><div className="eyebrow">A DIRECTION, NOT A DEADLINE</div><h1>Things you’re <span>growing toward.</span></h1><p>Make the big things feel a little more reachable.</p></div><button className="primary-button" onClick={createGoal}><span>＋</span> New goal</button></section>
+    <section className="goals-summary"><div><span className="summary-icon">↗</span><div><strong>{activeGoals} active {activeGoals === 1 ? 'goal' : 'goals'}</strong><span>Progress comes from the steps you finish.</span></div></div><div className="goal-filters">{(['active', 'paused', 'completed', 'all'] as const).map(status => <button key={status} className={statusFilter === status ? 'selected' : ''} onClick={() => setStatusFilter(status)}>{status === 'all' ? 'All' : status}</button>)}</div></section>
+    {error && <div className="error-banner"><span>{error}</span><button onClick={onRetry}>Retry</button></div>}
+    {loading ? <div className="empty-state"><div className="loader"/><span>Loading your goals…</span></div> : visible.length === 0 ? <div className="empty-state goals-empty"><span className="empty-spark">↗</span><strong>{statusFilter === 'active' ? 'Start with something you care about.' : `No ${statusFilter} goals.`}</strong><span>Set a direction, then break it into smaller steps.</span>{statusFilter === 'active' && <button className="text-button" onClick={createGoal}>＋ Create your first goal</button>}</div> : <div className="goals-grid">{visible.map(goal => <article className="goal-card" key={goal.id}><div className="goal-card-top"><span className="goal-category">{goal.category || 'PERSONAL'}</span><div className="goal-card-actions"><button onClick={() => editGoal(goal)} aria-label={`Edit ${goal.title}`}>✎</button><button onClick={() => onDelete(goal)} aria-label={`Delete ${goal.title}`}>×</button></div></div><h2>{goal.title}</h2>{goal.description && <p className="goal-description">{goal.description}</p>}<div className="goal-progress-copy"><strong>{goal.milestones.length ? Math.round(goal.milestones.filter(item => item.completed).length / goal.milestones.length * 100) : 0}%</strong><span>{goal.milestones.filter(item => item.completed).length} of {goal.milestones.length} milestones</span></div><div className="goal-progress-track"><span style={{ width: `${goal.milestones.length ? Math.round(goal.milestones.filter(item => item.completed).length / goal.milestones.length * 100) : 0}%` }}/></div><div className="goal-meta"><span>{goal.deadline ? `Due ${fmt(goal.deadline)}` : `Started ${fmt(goal.start_date)}`}</span><select aria-label={`Status for ${goal.title}`} value={goal.status} onChange={event => void onSave({ title: goal.title, description: goal.description || '', category: goal.category || '', start_date: goal.start_date, deadline: goal.deadline || '', status: event.target.value as Goal['status'] }, goal)}><option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed</option></select></div><div className="milestone-section"><div className="milestone-heading"><span>MILESTONES</span><button onClick={() => { setAddingMilestone(addingMilestone === goal.id ? null : goal.id); setMilestoneTitle('') }}>＋ Add</button></div>{goal.milestones.map(milestone => <div className="milestone-row" key={milestone.id}><button className={`milestone-check ${milestone.completed ? 'checked' : ''}`} onClick={() => onToggleMilestone(goal, milestone)} aria-label={milestone.completed ? 'Reopen milestone' : 'Complete milestone'}>{milestone.completed && '✓'}</button><span className={milestone.completed ? 'done' : ''}>{milestone.title}</span><button className="milestone-delete" onClick={() => onDeleteMilestone(goal, milestone)} aria-label={`Delete milestone ${milestone.title}`}>×</button></div>)}{addingMilestone === goal.id && <form className="milestone-form" onSubmit={event => void addMilestone(event, goal)}><input autoFocus maxLength={140} placeholder="A small next step…" value={milestoneTitle} onChange={event => setMilestoneTitle(event.target.value)}/><button disabled={!milestoneTitle.trim()}>Add</button></form>}{goal.milestones.length === 0 && addingMilestone !== goal.id && <span className="milestone-hint">Break this goal into a first step.</span>}</div></article>)}</div>}
+    <div className="bottom-note"><span>✦</span> Small steps still take you somewhere.</div>
+    {showForm && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={submit}><div className="modal-top"><div><span className="eyebrow">A DIRECTION TO GROW TOWARD</span><h2>{editing ? 'Refine your goal' : 'What matters to you?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Goal<input autoFocus required maxLength={180} placeholder="e.g. Build a calmer morning routine" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })}/></label><label className="field-label">Why it matters<textarea rows={3} maxLength={3000} placeholder="Keep the reason close (optional)" value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })}/></label><div className="field-row"><label className="field-label">Category<input maxLength={60} placeholder="Personal, health…" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}/></label><label className="field-label">Status<select value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value as Goal['status'] })}><option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed</option></select></label></div><div className="field-row"><label className="field-label">Start date<input type="date" required value={draft.start_date} onChange={event => setDraft({ ...draft, start_date: event.target.value })}/></label><label className="field-label">Target date<input type="date" min={draft.start_date} value={draft.deadline} onChange={event => setDraft({ ...draft, deadline: event.target.value })}/></label></div><div className="modal-footer"><span>Milestones make progress visible.</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save goal' : 'Create goal'}</button></div></form></div>}
+  </>
+}
+
+const idr = (amount: number | string, currency: Preferences['currency'] = readPreferences().currency) => new Intl.NumberFormat(currency === 'IDR' ? 'id-ID' : 'en-US', { style: 'currency', currency, maximumFractionDigits: currency === 'IDR' ? 0 : 2 }).format(Number(amount) || 0)
+const transactionCategories = ['Food', 'Transport', 'Housing', 'Bills', 'Health', 'Shopping', 'Education', 'Income', 'Other']
+
+function FinanceView({ transactions, budgets, query, loading, error, onRetry, onSaveTransaction, onDeleteTransaction, onSaveBudget, onDeleteBudget }: { transactions: MoneyTransaction[]; budgets: Budget[]; query: string; loading: boolean; error: string; onRetry: () => void; onSaveTransaction: (draft: TransactionDraft, transaction: MoneyTransaction | null) => Promise<MoneyTransaction | null>; onDeleteTransaction: (transaction: MoneyTransaction) => void; onSaveBudget: (draft: BudgetDraft, budget: Budget | null) => Promise<Budget | null>; onDeleteBudget: (budget: Budget) => void }) {
+  const [month, setMonth] = useState(today().slice(0, 7))
+  const [filter, setFilter] = useState<'all' | 'income' | 'expense'>('all')
+  const [transactionOpen, setTransactionOpen] = useState(false)
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const [editing, setEditing] = useState<MoneyTransaction | null>(null)
+  const [editingBudget, setEditingBudget] = useState<Budget | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [transactionDraft, setTransactionDraft] = useState<TransactionDraft>({ type: 'expense', amount: '', category: 'Food', description: '', transaction_date: today() })
+  const [budgetDraft, setBudgetDraft] = useState<BudgetDraft>({ category: 'Food', period: `${month}-01`, amount: '' })
+  const monthTransactions = transactions.filter(item => item.transaction_date.slice(0, 7) === month)
+  const monthBudgets = budgets.filter(item => item.period.slice(0, 7) === month)
+  const income = monthTransactions.filter(item => item.type === 'income').reduce((sum, item) => sum + Number(item.amount), 0)
+  const expenses = monthTransactions.filter(item => item.type === 'expense').reduce((sum, item) => sum + Number(item.amount), 0)
+  const spending = Object.entries(monthTransactions.filter(item => item.type === 'expense').reduce<Record<string, number>>((result, item) => { result[item.category] = (result[item.category] || 0) + Number(item.amount); return result }, {})).sort((a, b) => b[1] - a[1])
+  const filteredTransactions = monthTransactions.filter(item => (filter === 'all' || item.type === filter) && `${item.category} ${item.description || ''}`.toLowerCase().includes(query.toLowerCase()))
+  const maxSpend = Math.max(1, ...spending.map(([, amount]) => amount))
+  function openNewTransaction() { setEditing(null); setTransactionDraft({ type: 'expense', amount: '', category: 'Food', description: '', transaction_date: today() }); setTransactionOpen(true) }
+  function editTransaction(item: MoneyTransaction) { setEditing(item); setTransactionDraft({ type: item.type, amount: item.amount, category: item.category, description: item.description || '', transaction_date: item.transaction_date }); setTransactionOpen(true) }
+  async function submitTransaction(event: FormEvent) { event.preventDefault(); setSaving(true); const saved = await onSaveTransaction(transactionDraft, editing); setSaving(false); if (saved) setTransactionOpen(false) }
+  function openBudget(item: Budget | null = null) { setEditingBudget(item); setBudgetDraft(item ? { category: item.category, period: item.period.slice(0, 10), amount: item.amount } : { category: 'Food', period: `${month}-01`, amount: '' }); setBudgetOpen(true) }
+  async function submitBudget(event: FormEvent) { event.preventDefault(); setSaving(true); const saved = await onSaveBudget(budgetDraft, editingBudget); setSaving(false); if (saved) setBudgetOpen(false) }
+  const displayMonth = new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+  const currency = readPreferences().currency
+  return <>
+    <section className="finance-heading"><div><div className="eyebrow">A CLEARER PICTURE, ONE CHOICE AT A TIME</div><h1>Your money, <span>with a little more clarity.</span></h1><p>Just the numbers you choose to keep.</p></div><button className="primary-button" onClick={openNewTransaction}><span>＋</span> Add transaction</button></section>
+    <div className="finance-toolbar"><div><span className="eyebrow">MONTHLY VIEW</span><strong>{displayMonth}</strong></div><input type="month" value={month} onChange={event => setMonth(event.target.value)} aria-label="Select month"/></div>
+    {error && <div className="error-banner"><span>{error}</span><button onClick={onRetry}>Retry</button></div>}
+    {loading ? <div className="empty-state"><div className="loader"/><span>Loading your numbers…</span></div> : <>
+      <section className="finance-summary"><article><span>INCOME</span><strong>{idr(income)}</strong><small>{monthTransactions.filter(item => item.type === 'income').length} entries</small></article><article><span>SPENDING</span><strong>{idr(expenses)}</strong><small>{monthTransactions.filter(item => item.type === 'expense').length} entries</small></article><article><span>NET THIS MONTH</span><strong className={income - expenses < 0 ? 'negative' : ''}>{idr(income - expenses)}</strong><small>Income minus spending</small></article></section>
+      <section className="finance-columns"><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">SPENDING BREAKDOWN</span><h2>Where it went</h2></div></div>{spending.length ? <div className="spend-bars">{spending.map(([category, amount]) => <div className="spend-bar-row" key={category}><div><span>{category}</span><strong>{idr(amount)}</strong></div><div className="spend-track"><i style={{ width: `${Math.max(3, amount / maxSpend * 100)}%` }}/></div></div>)}</div> : <div className="finance-empty">Your spending categories will appear here.</div>}</article>
+        <article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">A SOFT LIMIT, NOT A RULE</span><h2>Monthly budgets</h2></div><button className="text-button" onClick={() => openBudget()}>＋ Add budget</button></div>{monthBudgets.length ? <div className="budget-list">{monthBudgets.map(budget => { const spent = spending.find(([category]) => category === budget.category)?.[1] || 0; const progress = Math.min(100, Math.round(spent / Number(budget.amount) * 100)); return <div className="budget-row" key={budget.id}><div className="budget-row-head"><button onClick={() => openBudget(budget)}>{budget.category}</button><div><strong>{idr(spent)}</strong><span> of {idr(budget.amount)}</span><button className="budget-delete" onClick={() => onDeleteBudget(budget)} aria-label={`Delete ${budget.category} budget`}>×</button></div></div><div className="spend-track"><i className={progress >= 100 ? 'over' : ''} style={{ width: `${progress}%` }}/></div><small>{progress >= 100 ? 'Budget reached' : `${progress}% of monthly budget`}</small></div> })}</div> : <div className="finance-empty">Add a category budget when you’re ready.</div>}</article></section>
+      <section className="transactions-panel"><div className="finance-panel-heading"><div><span className="eyebrow">YOUR RECORD</span><h2>Transactions <span className="count-pill">{filteredTransactions.length}</span></h2></div><div className="transaction-filters">{(['all', 'income', 'expense'] as const).map(item => <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>{item}</button>)}</div></div>{filteredTransactions.length ? <div className="transaction-list">{filteredTransactions.map(item => <article className="transaction-row" key={item.id}><span className={`transaction-symbol ${item.type}`}>{item.type === 'income' ? '↙' : '↗'}</span><div className="transaction-name"><strong>{item.description || item.category}</strong><span>{item.category} · {fmt(item.transaction_date)}</span></div><strong className={`transaction-amount ${item.type}`}>{item.type === 'income' ? '+' : '−'}{idr(item.amount)}</strong><div className="row-actions"><button onClick={() => editTransaction(item)} aria-label="Edit transaction">✎</button><button onClick={() => onDeleteTransaction(item)} aria-label="Delete transaction">×</button></div></article>)}</div> : <div className="finance-empty transaction-empty">No transactions in {displayMonth}.</div>}</section>
+    </>}
+    <div className="bottom-note"><span>✦</span> Awareness is a good place to begin.</div>
+    {transactionOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setTransactionOpen(false) }}><form className="task-modal" onSubmit={submitTransaction}><div className="modal-top"><div><span className="eyebrow">MANUAL ENTRY</span><h2>{editing ? 'Edit transaction' : 'Where did it go?'}</h2></div><button type="button" className="close-button" onClick={() => setTransactionOpen(false)} aria-label="Close">×</button></div><div className="finance-type-toggle"><button type="button" className={transactionDraft.type === 'expense' ? 'selected expense' : ''} onClick={() => setTransactionDraft({ ...transactionDraft, type: 'expense' })}>Expense</button><button type="button" className={transactionDraft.type === 'income' ? 'selected income' : ''} onClick={() => setTransactionDraft({ ...transactionDraft, type: 'income' })}>Income</button></div><label className="field-label">Amount ({currency})<input required type="number" min="0.01" step="0.01" placeholder="0" value={transactionDraft.amount} onChange={event => setTransactionDraft({ ...transactionDraft, amount: event.target.value })}/></label><div className="field-row"><label className="field-label">Category<select value={transactionDraft.category} onChange={event => setTransactionDraft({ ...transactionDraft, category: event.target.value })}>{transactionCategories.map(category => <option key={category}>{category}</option>)}</select></label><label className="field-label">Date<input required type="date" value={transactionDraft.transaction_date} onChange={event => setTransactionDraft({ ...transactionDraft, transaction_date: event.target.value })}/></label></div><label className="field-label">Note <input maxLength={180} placeholder="Optional detail" value={transactionDraft.description} onChange={event => setTransactionDraft({ ...transactionDraft, description: event.target.value })}/></label><div className="modal-footer"><span>Stored in your local database.</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Save transaction'}</button></div></form></div>}
+    {budgetOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setBudgetOpen(false) }}><form className="task-modal" onSubmit={submitBudget}><div className="modal-top"><div><span className="eyebrow">MONTHLY BUDGET</span><h2>{editingBudget ? 'Adjust a budget' : 'Make a little plan'}</h2></div><button type="button" className="close-button" onClick={() => setBudgetOpen(false)} aria-label="Close">×</button></div><label className="field-label">Category<select value={budgetDraft.category} onChange={event => setBudgetDraft({ ...budgetDraft, category: event.target.value })}>{transactionCategories.filter(category => category !== 'Income').map(category => <option key={category}>{category}</option>)}</select></label><div className="field-row"><label className="field-label">Month<input required type="month" value={budgetDraft.period.slice(0, 7)} onChange={event => setBudgetDraft({ ...budgetDraft, period: `${event.target.value}-01` })}/></label><label className="field-label">Limit ({currency})<input required type="number" min="0.01" step="0.01" value={budgetDraft.amount} onChange={event => setBudgetDraft({ ...budgetDraft, amount: event.target.value })}/></label></div><div className="modal-footer"><span>Set one budget per category and month.</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editingBudget ? 'Save budget' : 'Save budget'}</button></div></form></div>}
+  </>
+}
+
+function InsightsView({ tasks, habits, goals, transactions, budgets, weekStartsOn }: { tasks: Task[]; habits: Habit[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[]; weekStartsOn: 0 | 1 }) {
+  const days = weekDays(today(), weekStartsOn)
+  const completedByDay = days.map(date => tasks.filter(task => task.completed_at && dateKey(new Date(task.completed_at)) === date).length)
+  const maxCompleted = Math.max(1, ...completedByDay)
+  const weekTasks = completedByDay.reduce((sum, count) => sum + count, 0)
+  const habitEntries = habits.flatMap(habit => habit.check_ins.filter(entry => entry.completed_on >= days[0] && entry.completed_on <= days[6])).length
+  const habitTarget = habits.reduce((sum, habit) => sum + habit.target_per_week, 0)
+  const habitScore = habitTarget ? Math.min(100, Math.round(habitEntries / habitTarget * 100)) : 0
+  const activeGoals = goals.filter(goal => goal.status === 'active')
+  const goalProgress = activeGoals.length ? Math.round(activeGoals.reduce((sum, goal) => sum + (goal.milestones.length ? goal.milestones.filter(item => item.completed).length / goal.milestones.length * 100 : 0), 0) / activeGoals.length) : 0
+  const month = today().slice(0, 7)
+  const monthExpenses = transactions.filter(item => item.type === 'expense' && item.transaction_date.slice(0, 7) === month).reduce((sum, item) => sum + Number(item.amount), 0)
+  const monthBudget = budgets.filter(item => item.period.slice(0, 7) === month).reduce((sum, item) => sum + Number(item.amount), 0)
+  return <>
+    <section className="insights-heading"><div><div className="eyebrow">A LOOK BACK, WITHOUT THE SCORECARD</div><h1>Notice what’s <span>moving forward.</span></h1><p>Only your recorded activity, gathered in one quiet place.</p></div></section>
+    <section className="insight-cards"><article><span>COMPLETED THIS WEEK</span><strong>{weekTasks}</strong><small>{weekTasks === 1 ? 'task finished' : 'tasks finished'}</small></article><article><span>HABIT RHYTHM</span><strong>{habitScore}%</strong><small>{habitEntries} of {habitTarget} weekly check-ins</small></article><article><span>ACTIVE GOALS</span><strong>{activeGoals.length}</strong><small>{activeGoals.length ? `${goalProgress}% average milestone progress` : 'No active goals yet'}</small></article><article><span>SPENDING THIS MONTH</span><strong>{idr(monthExpenses)}</strong><small>{monthBudget ? `${Math.round(monthExpenses / monthBudget * 100)}% of budgets` : 'No monthly budgets set'}</small></article></section>
+    <section className="insight-panels"><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">TASKS FINISHED</span><h2>This week</h2></div><span className="insight-period">{fmt(days[0])} – {fmt(days[6])}</span></div><div className="weekly-bars">{days.map((date, index) => <div className="weekly-bar" key={date}><span>{completedByDay[index]}</span><div><i style={{ height: `${Math.max(3, completedByDay[index] / maxCompleted * 100)}%` }}/></div><small>{fromDateKey(date).toLocaleDateString('en-US', { weekday: 'narrow' })}</small></div>)}</div></article><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">BUDGET PICTURE</span><h2>This month</h2></div><span className="insight-period">{new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span></div>{budgets.filter(item => item.period.slice(0, 7) === month).length ? <div className="insight-budget-list">{budgets.filter(item => item.period.slice(0, 7) === month).map(budget => { const spent = transactions.filter(item => item.type === 'expense' && item.category === budget.category && item.transaction_date.slice(0, 7) === month).reduce((sum, item) => sum + Number(item.amount), 0); const progress = Math.min(100, Math.round(spent / Number(budget.amount) * 100)); return <div className="budget-row" key={budget.id}><div className="budget-row-head"><span>{budget.category}</span><strong>{idr(spent)} <small> / {idr(budget.amount)}</small></strong></div><div className="spend-track"><i className={progress >= 100 ? 'over' : ''} style={{ width: `${progress}%` }}/></div></div> })}</div> : <div className="finance-empty">Set a monthly budget to see how it’s tracking.</div>}</article></section>
+    <div className="bottom-note"><span>✦</span> A pattern is information, not a verdict.</div>
+  </>
+}
+
+function OverviewView({ tasks, habits, goals, transactions, currency, loading, onCreate, onToggle, onEdit, onDelete, onNavigate }: { tasks: Task[]; habits: Habit[]; goals: Goal[]; transactions: MoneyTransaction[]; currency: Preferences['currency']; loading: boolean; onCreate: () => void; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void; onNavigate: (view: 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all') => void }) {
+  const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
+  const dueToday = tasks.filter(task => !task.completed && ((task.due_date && task.due_date <= today()) || (task.schedule_date && task.schedule_date <= today()) || (!task.due_date && !task.schedule_date)))
+  const completedToday = tasks.filter(task => task.completed_at && dateKey(new Date(task.completed_at)) === today()).length
+  const habitDoneToday = habits.filter(habit => habit.check_ins.some(entry => entry.completed_on === today())).length
+  const activeGoals = goals.filter(goal => goal.status === 'active')
+  const month = today().slice(0, 7)
+  const monthlySpending = transactions.filter(transaction => transaction.type === 'expense' && transaction.transaction_date.slice(0, 7) === month).reduce((sum, transaction) => sum + Number(transaction.amount), 0)
+  const soonGoals = activeGoals.filter(goal => goal.deadline).sort((a, b) => (a.deadline || '').localeCompare(b.deadline || '')).slice(0, 3)
+  return <>
+    <section className="overview-welcome"><div><div className="eyebrow">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>{greeting}, <span>let’s make today count.</span></h1><p>A little clarity goes a long way.</p></div><div className="overview-actions"><button className="secondary-button" onClick={() => onNavigate('planner')}>Open planner</button><button className="primary-button" onClick={onCreate}><span>＋</span> New task</button></div></section>
+    <section className="overview-stats"><button onClick={() => onNavigate('today')}><span>TODAY’S OPEN TASKS</span><strong>{loading ? '—' : dueToday.length}</strong><small>{completedToday} completed today</small></button><button onClick={() => onNavigate('habits')}><span>HABITS CHECKED IN</span><strong>{habitDoneToday}<i> / {habits.length}</i></strong><small>Keep your own rhythm</small></button><button onClick={() => onNavigate('goals')}><span>ACTIVE GOALS</span><strong>{activeGoals.length}</strong><small>Growing at your pace</small></button><button onClick={() => onNavigate('finance')}><span>SPENT THIS MONTH</span><strong>{idr(monthlySpending, currency)}</strong><small>From your recorded expenses</small></button></section>
+    <section className="overview-columns"><article className="overview-panel"><div className="overview-panel-heading"><div><span className="eyebrow">YOUR NEXT FEW STEPS</span><h2>Today’s agenda</h2></div><button className="text-button" onClick={() => onNavigate('today')}>See all →</button></div>{loading ? <div className="empty-state"><div className="loader"/></div> : dueToday.length ? <div className="overview-task-list">{dueToday.slice(0, 5).map(task => <TaskRow key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}</div> : <div className="overview-empty"><span>✳</span><strong>Nothing pressing today.</strong><small>Leave a little room for yourself.</small></div>}</article><article className="overview-panel"><div className="overview-panel-heading"><div><span className="eyebrow">A LONGER VIEW</span><h2>On the horizon</h2></div><button className="text-button" onClick={() => onNavigate('goals')}>Goals →</button></div>{soonGoals.length ? <div className="horizon-list">{soonGoals.map(goal => { const progress = goal.milestones.length ? Math.round(goal.milestones.filter(item => item.completed).length / goal.milestones.length * 100) : 0; return <button className="horizon-item" key={goal.id} onClick={() => onNavigate('goals')}><div><strong>{goal.title}</strong><span>{goal.deadline ? `Target ${fmt(goal.deadline)}` : 'No target date'}</span></div><div className="horizon-progress"><i><b style={{ width: `${progress}%` }}/></i><small>{progress}%</small></div></button> })}</div> : <div className="overview-empty"><span>↗</span><strong>Give something a direction.</strong><button className="text-button" onClick={() => onNavigate('goals')}>Explore goals</button></div>}</article></section>
+    <div className="bottom-note"><span>✦</span> You don’t have to do it all today.</div>
+  </>
+}
+
+function SettingsView({ preferences, onChange, data }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] } }) {
+  function exportData() {
+    const file = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...data }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url; link.download = `luma-export-${today()}.json`; link.click()
+    URL.revokeObjectURL(url)
+  }
+  return <>
+    <section className="settings-heading"><div><div className="eyebrow">MAKE THIS SPACE YOURS</div><h1>Settle into <span>your own rhythm.</span></h1><p>Preferences are saved in this browser.</p></div></section>
+    <section className="settings-layout"><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>Your workspace</strong><small>A name for this personal space.</small></div></div><label className="settings-field">Display name<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>Appearance</strong><small>Choose a quieter or brighter canvas.</small></div></div><label className="settings-field">Theme<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">Dark</option><option value="light">Light</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>Calendar rhythm</strong><small>Choose which day begins your week.</small></div></div><label className="settings-field">Week starts on<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>Monday</option><option value={0}>Sunday</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>Currency display</strong><small>Set how finance amounts are shown.</small></div></div><label className="settings-field">Currency<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">Indonesian Rupiah (IDR)</option><option value="USD">US Dollar (USD)</option></select></label><p className="settings-hint">Changing this label does not convert stored amounts.</p></article>
+      <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>Your data, in your hands</strong><small>Download the records currently in your LUMA database.</small></div></div><button className="secondary-button" onClick={exportData}>Export data as JSON</button></article>
+    </section>
+    <div className="settings-shortcuts"><span>QUICK KEYS</span><div><kbd>Ctrl / ⌘ K</kbd> Search everything</div><div><kbd>Esc</kbd> Close a dialog</div></div>
+    <div className="bottom-note"><span>✦</span> These choices stay on this device.</div>
+  </>
 }
 
 export default App

@@ -1,6 +1,23 @@
 <?php
 
+use App\Http\Controllers\Api\BudgetController;
+use App\Http\Controllers\Api\GoalController;
+use App\Http\Controllers\Api\HabitCheckInController;
+use App\Http\Controllers\Api\HabitController;
+use App\Http\Controllers\Api\MilestoneController;
+use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\TransactionController;
 use Illuminate\Support\Facades\Route;
 
 Route::apiResource('tasks', TaskController::class)->except('show');
+Route::apiResource('habits', HabitController::class)->except('show');
+Route::post('habits/{habit}/check-ins', [HabitCheckInController::class, 'store']);
+Route::delete('habits/{habit}/check-ins/{date}', [HabitCheckInController::class, 'destroy'])->where('date', '\\d{4}-\\d{2}-\\d{2}');
+Route::apiResource('notes', NoteController::class)->except('show');
+Route::apiResource('goals', GoalController::class)->except('show');
+Route::post('goals/{goal}/milestones', [MilestoneController::class, 'store']);
+Route::put('goals/{goal}/milestones/{milestone}', [MilestoneController::class, 'update'])->scopeBindings();
+Route::delete('goals/{goal}/milestones/{milestone}', [MilestoneController::class, 'destroy'])->scopeBindings();
+Route::apiResource('transactions', TransactionController::class)->except('show');
+Route::apiResource('budgets', BudgetController::class)->except('show');

@@ -23,7 +23,13 @@ class TaskController extends Controller
 
     public function update(Request $request, Task $task): JsonResponse
     {
-        $task->update($this->validated($request));
+        $validated = $this->validated($request);
+        if (array_key_exists('completed', $validated)) {
+            $task->completed_at = $validated['completed']
+                ? ($task->completed ? $task->completed_at : now())
+                : null;
+        }
+        $task->fill($validated)->save();
 
         return response()->json($task->fresh());
     }
@@ -41,6 +47,9 @@ class TaskController extends Controller
             'title' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'due_date' => ['nullable', 'date'],
+            'schedule_date' => ['nullable', 'date', 'required_with:schedule_time'],
+            'schedule_time' => ['nullable', 'date_format:H:i'],
+            'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:720'],
             'priority' => ['required', 'in:low,medium,high'],
             'completed' => ['sometimes', 'boolean'],
         ]);

@@ -1,6 +1,6 @@
 # LUMA
 
-LUMA is a personal life workspace. The first slice focuses on a calm daily task list and quick task capture.
+LUMA is a personal life workspace. Its first working slice brings together daily tasks, weekly planning, habit tracking, notes, goals, and manual personal finance.
 
 ## Stack
 
@@ -14,7 +14,7 @@ LUMA is a personal life workspace. The first slice focuses on a calm daily task 
 2. Create an empty database named `luma` in HeidiSQL or phpMyAdmin. The default Laragon credentials in `backend/.env` are `root` with a blank password; update them if yours differ.
 3. Install backend dependencies from `backend/` with `composer install` if they are not already installed.
 4. Run `php artisan key:generate` once from `backend/` if `APP_KEY` is empty.
-5. Run `php artisan migrate` from `backend/` to create the task table.
+5. Run `php artisan migrate` from `backend/` to create all task, habit, note, goal, and finance tables.
 6. In one terminal, run `php artisan serve` from `backend/`.
 7. In another terminal, run `npm install` and then `npm run dev` from `frontend/`.
 8. Open the Vite URL shown in the terminal (usually `http://localhost:5173`).
@@ -23,17 +23,25 @@ The Vite development server forwards `/api` requests to Laravel on `http://127.0
 
 ## What's working in this first slice
 
-- Today and All tasks views
+- Overview, Today, Planner, Habits, Notes, Goals, Finance, Insights, Settings, and All tasks views
 - Create, edit, complete, search, and delete tasks
-- Optional due date and description; low, medium, and high priority
+- Optional due date, description, scheduled date/time, and duration; low, medium, and high priority
+- Weekly date navigation and a daily timeline for scheduled tasks
+- Weekly habit targets, daily check-ins, and streak tracking
+- Notes with tags, categories, pinning, favorites, and archive
+- Goals with status, target dates, milestones, and milestone-based progress
+- Manual income and expense recording, category budgets, and IDR summaries
+- Insights derived from task completion dates, habit check-ins, goals, and finance entries
+- Cross-module search with Ctrl/⌘+K and keyboard navigation
+- Browser-saved workspace preferences and JSON data export
 - Data stored in MySQL through Laravel's API
 - Responsive layout with loading, empty, and API error states
 
-No sample tasks are inserted, so the list reflects only records you create.
+No sample tasks or habits are inserted, so the app reflects only records you create.
 
 ## Current scope and privacy
 
-This first local MVP has no authentication or multi-user access controls. Run it on your own machine and do not expose the API publicly with personal data. Before hosting it or adding accounts, implement authentication and enforce per-user authorization on every task endpoint.
+This first local MVP has no authentication or multi-user access controls. Run it on your own machine and do not expose the API publicly with personal data. Before hosting it or adding accounts, implement authentication and enforce per-user authorization on every task and habit endpoint.
 
 ## Environment
 
