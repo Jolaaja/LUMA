@@ -5,18 +5,18 @@ LUMA is a personal life workspace. Its first working slice brings together daily
 ## Stack
 
 - React + TypeScript + Vite (`frontend/`)
-- Laravel JSON API (`backend/`)
+- Laravel JSON API (project root)
 - MySQL (local Laragon setup)
 
 ## Run locally with Laragon
 
 1. Start **MySQL** from Laragon.
-2. Create an empty database named `luma` in HeidiSQL or phpMyAdmin. The default Laragon credentials in `backend/.env` are `root` with a blank password; update them if yours differ.
-3. Install backend dependencies from `backend/` with `composer install` if they are not already installed.
-4. Run `php artisan key:generate` once from `backend/` if `APP_KEY` is empty.
-5. Run `php artisan migrate` from `backend/` to create all task, habit, note, goal, and finance tables.
-6. In one terminal, run `php artisan serve` from `backend/`.
-7. In another terminal, run `npm install` and then `npm run dev` from `frontend/`.
+2. Create an empty database named `luma` in HeidiSQL or phpMyAdmin. The default Laragon credentials in `.env` are `root` with a blank password; update them if yours differ.
+3. From the LUMA project root, install PHP dependencies with `composer install` if they are not already installed.
+4. Run `php artisan key:generate` once from the project root if `APP_KEY` is empty.
+5. Run `php artisan migrate` from the project root to create all task, habit, note, goal, and finance tables.
+6. In one terminal at the project root, run `php artisan serve`.
+7. In another terminal, run `cd frontend`, then `npm install` and `npm run dev`.
 8. Open the Vite URL shown in the terminal (usually `http://localhost:5173`).
 
 The Vite development server forwards `/api` requests to Laravel on `http://127.0.0.1:8000`.
@@ -32,7 +32,7 @@ The Vite development server forwards `/api` requests to Laravel on `http://127.0
 - Goals with status, target dates, milestones, and milestone-based progress
 - Manual income and expense recording, category budgets, and IDR summaries
 - Insights derived from task completion dates, habit check-ins, goals, and finance entries
-- Cross-module search with Ctrl/⌘+K and keyboard navigation
+- Cross-module search with Ctrl/Command+K and keyboard navigation
 - Browser-saved workspace preferences and JSON data export
 - Data stored in MySQL through Laravel's API
 - Responsive layout with loading, empty, and API error states
@@ -45,4 +45,4 @@ This first local MVP has no authentication or multi-user access controls. Run it
 
 ## Environment
 
-Copy `backend/.env.example` to `backend/.env` for a fresh setup, then set `APP_KEY`, database name, user, and password. Frontend requests use the Vite proxy during local development; no secret keys belong in the frontend.
+Copy `.env.example` to `.env` for a fresh setup, then set `APP_KEY`, database name, user, and password. Frontend requests use the Vite proxy during local development; no secret keys belong in the frontend.
