@@ -1,0 +1,40 @@
+# LUMA
+
+LUMA is a personal life workspace. The first slice focuses on a calm daily task list and quick task capture.
+
+## Stack
+
+- React + TypeScript + Vite (`frontend/`)
+- Laravel JSON API (`backend/`)
+- MySQL (local Laragon setup)
+
+## Run locally with Laragon
+
+1. Start **MySQL** from Laragon.
+2. Create an empty database named `luma` in HeidiSQL or phpMyAdmin. The default Laragon credentials in `backend/.env` are `root` with a blank password; update them if yours differ.
+3. Install backend dependencies from `backend/` with `composer install` if they are not already installed.
+4. Run `php artisan key:generate` once from `backend/` if `APP_KEY` is empty.
+5. Run `php artisan migrate` from `backend/` to create the task table.
+6. In one terminal, run `php artisan serve` from `backend/`.
+7. In another terminal, run `npm install` and then `npm run dev` from `frontend/`.
+8. Open the Vite URL shown in the terminal (usually `http://localhost:5173`).
+
+The Vite development server forwards `/api` requests to Laravel on `http://127.0.0.1:8000`.
+
+## What's working in this first slice
+
+- Today and All tasks views
+- Create, edit, complete, search, and delete tasks
+- Optional due date and description; low, medium, and high priority
+- Data stored in MySQL through Laravel's API
+- Responsive layout with loading, empty, and API error states
+
+No sample tasks are inserted, so the list reflects only records you create.
+
+## Current scope and privacy
+
+This first local MVP has no authentication or multi-user access controls. Run it on your own machine and do not expose the API publicly with personal data. Before hosting it or adding accounts, implement authentication and enforce per-user authorization on every task endpoint.
+
+## Environment
+
+Copy `backend/.env.example` to `backend/.env` for a fresh setup, then set `APP_KEY`, database name, user, and password. Frontend requests use the Vite proxy during local development; no secret keys belong in the frontend.
