@@ -15,9 +15,10 @@ LUMA is a personal life workspace. Its first working slice brings together daily
 3. From the LUMA project root, install PHP dependencies with `composer install` if they are not already installed.
 4. Run `php artisan key:generate` once from the project root if `APP_KEY` is empty.
 5. Run `php artisan migrate` from the project root to create all task, habit, note, goal, and finance tables.
-6. In one terminal at the project root, run `php artisan serve`.
-7. In another terminal, run `cd frontend`, then `npm install` and `npm run dev`.
-8. Open the Vite URL shown in the terminal (usually `http://localhost:5173`).
+6. From `frontend/`, run `npm install` and `npm run build`. This places the React app in Laravel's public folder.
+7. In one terminal at the project root, run `php artisan serve` and open `http://127.0.0.1:8000`.
+
+For live frontend reloads while developing, run `npm run dev` from `frontend/` and open the Vite URL shown in the terminal (usually `http://localhost:5173/app/`).
 
 The Vite development server forwards `/api` requests to Laravel on `http://127.0.0.1:8000`.
 
