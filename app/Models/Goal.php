@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Goal extends Model
 {
+    use BelongsToAuthenticatedUser;
+
     protected $fillable = ['title', 'description', 'category', 'start_date', 'deadline', 'status'];
 
     protected function casts(): array

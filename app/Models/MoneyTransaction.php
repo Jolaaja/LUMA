@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class MoneyTransaction extends Model
 {
+    use BelongsToAuthenticatedUser;
+
     protected $fillable = ['type', 'amount', 'category', 'description', 'transaction_date'];
 
     protected function casts(): array

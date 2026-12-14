@@ -16,10 +16,21 @@ type Budget = { id: number; category: string; period: string; amount: string }
 type TransactionDraft = { type: MoneyTransaction['type']; amount: string; category: string; description: string; transaction_date: string }
 type BudgetDraft = { category: string; period: string; amount: string }
 type SearchResult = { title: string; detail: string; view: 'today' | 'all' | 'notes' | 'goals' | 'finance'; action?: 'task' }
-type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD' }
-const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR' }
+type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD'; locale: 'id-ID' | 'en-US' }
+type AuthUser = { id: number; name: string; email: string }
+const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR', locale: 'id-ID' }
 function readPreferences(): Preferences { try { return { ...defaultPreferences, ...JSON.parse(localStorage.getItem('luma:preferences') || '{}') } } catch { return defaultPreferences } }
+const getLocale = () => readPreferences().locale
 function getAutomaticTheme(): 'dark' | 'light' { const hour = new Date().getHours(); return hour >= 18 || hour < 6 ? 'dark' : 'light' }
+let csrfToken = ''
+async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  headers.set('Accept', 'application/json')
+  if (init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase())) {
+    headers.set('X-CSRF-TOKEN', csrfToken)
+  }
+  return fetch(input, { ...init, headers, credentials: 'same-origin' })
+}
 const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', duration_minutes: 60, priority: 'medium' }
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const today = () => dateKey(new Date())
@@ -27,11 +38,15 @@ const fromDateKey = (key: string) => new Date(`${key}T12:00:00`)
 const moveDate = (key: string, amount: number) => { const date = fromDateKey(key); date.setDate(date.getDate() + amount); return dateKey(date) }
 const weekStart = (key: string, startsOn: 0 | 1 = 1) => { const date = fromDateKey(key); date.setDate(date.getDate() - ((date.getDay() - startsOn + 7) % 7)); return dateKey(date) }
 const weekDays = (key: string, startsOn: 0 | 1 = 1) => Array.from({ length: 7 }, (_, index) => moveDate(weekStart(key, startsOn), index))
-const longDate = (key: string) => fromDateKey(key).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+const longDate = (key: string) => fromDateKey(key).toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
 const dayNumber = (key: string) => fromDateKey(key).getDate()
-const fmt = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'No date'
+const fmt = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' }) : 'No date'
 
 function App() {
+  const [authState, setAuthState] = useState<'checking' | 'guest' | 'authenticated'>('checking')
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [authError, setAuthError] = useState('')
+  const [showOnboarding, setShowOnboarding] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
   const [habits, setHabits] = useState<Habit[]>([])
   const [notes, setNotes] = useState<Note[]>([])
@@ -53,6 +68,7 @@ function App() {
   const [automaticTheme, setAutomaticTheme] = useState<'dark' | 'light'>(getAutomaticTheme)
   const resolvedTheme = preferences.theme === 'auto' ? automaticTheme : preferences.theme
   const [searchOpen, setSearchOpen] = useState(false)
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [searchIndex, setSearchIndex] = useState(0)
   const [view, setView] = useState<'overview' | 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all'>('overview')
   const [selectedDate, setSelectedDate] = useState(today)
@@ -61,6 +77,55 @@ function App() {
   const [draft, setDraft] = useState<Draft>(blank)
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  async function initializeAuthentication() {
+    try {
+      const csrfResponse = await fetch('/api/auth/csrf', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      if (!csrfResponse.ok) { throw new Error('Could not start a secure session.') }
+      csrfToken = (await csrfResponse.json()).csrf_token
+      const response = await apiFetch('/api/auth/user')
+      if (response.status === 401) { setAuthState('guest'); return }
+      if (!response.ok) { throw new Error('Could not verify your session.') }
+      const data: { user: AuthUser } = await response.json()
+      setAuthUser(data.user)
+      setShowOnboarding(!localStorage.getItem(`luma:onboarding:${data.user.id}`))
+      setPreferences(current => ({ ...current, displayName: data.user.name }))
+      setAuthState('authenticated')
+    } catch {
+      setAuthError('LUMA could not connect. Check that the server and database are running, then try again.')
+      setAuthState('guest')
+    }
+  }
+
+  async function submitAuthentication(mode: 'login' | 'register', values: { name?: string; email: string; password: string; password_confirmation?: string }) {
+    setAuthError('')
+    try {
+      const response = await apiFetch(`/api/auth/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) })
+      const data = await response.json()
+      if (!response.ok) {
+        const validationMessage = data.errors ? Object.values(data.errors).flat()[0] : null
+        throw new Error(validationMessage || data.message || 'Could not sign in. Please try again.')
+      }
+      setAuthUser(data.user)
+      setShowOnboarding(!localStorage.getItem(`luma:onboarding:${data.user.id}`))
+      setPreferences(current => ({ ...current, displayName: data.user.name }))
+      setAuthState('authenticated')
+    } catch (reason) {
+      setAuthError(reason instanceof Error ? reason.message : 'Could not sign in. Please try again.')
+    }
+  }
+
+  async function signOut() {
+    try { await apiFetch('/api/auth/logout', { method: 'POST' }) } catch { /* Clear local state even if the connection drops. */ }
+    csrfToken = ''
+    setAuthUser(null)
+    setShowOnboarding(false)
+    setAuthState('checking')
+    setTasks([]); setHabits([]); setNotes([]); setGoals([]); setTransactions([]); setBudgets([])
+    await initializeAuthentication()
+  }
+
+  useEffect(() => { void initializeAuthentication() }, [])
 
   function updatePreferences(next: Preferences) {
     setPreferences(next)
@@ -84,7 +149,7 @@ function App() {
   async function loadTasks() {
     setLoading(true); setError('')
     try {
-      const response = await fetch('/api/tasks')
+      const response = await apiFetch('/api/tasks')
       if (!response.ok) throw new Error('Could not connect to LUMA API.')
       setTasks(await response.json())
     } catch { setError('The API is not connected yet. Start the Laravel server and check your MySQL connection.') }
@@ -93,7 +158,7 @@ function App() {
   async function loadHabits() {
     setHabitLoading(true); setHabitError('')
     try {
-      const response = await fetch('/api/habits')
+      const response = await apiFetch('/api/habits')
       if (!response.ok) throw new Error()
       setHabits(await response.json())
     } catch { setHabitError('Could not load habits. Start the Laravel server and check your MySQL connection.') }
@@ -102,7 +167,7 @@ function App() {
   async function loadNotes() {
     setNoteLoading(true); setNoteError('')
     try {
-      const response = await fetch('/api/notes')
+      const response = await apiFetch('/api/notes')
       if (!response.ok) throw new Error()
       setNotes(await response.json())
     } catch { setNoteError('Could not load notes. Start the Laravel server and check your MySQL connection.') }
@@ -111,7 +176,7 @@ function App() {
   async function loadGoals() {
     setGoalLoading(true); setGoalError('')
     try {
-      const response = await fetch('/api/goals')
+      const response = await apiFetch('/api/goals')
       if (!response.ok) throw new Error()
       setGoals(await response.json())
     } catch { setGoalError('Could not load goals. Start the Laravel server and check your MySQL connection.') }
@@ -120,13 +185,15 @@ function App() {
   async function loadFinance() {
     setFinanceLoading(true); setFinanceError('')
     try {
-      const [transactionResponse, budgetResponse] = await Promise.all([fetch('/api/transactions'), fetch('/api/budgets')])
+      const [transactionResponse, budgetResponse] = await Promise.all([apiFetch('/api/transactions'), apiFetch('/api/budgets')])
       if (!transactionResponse.ok || !budgetResponse.ok) throw new Error()
       setTransactions(await transactionResponse.json()); setBudgets(await budgetResponse.json())
     } catch { setFinanceError('Could not load finance data. Start the Laravel server and check your MySQL connection.') }
     finally { setFinanceLoading(false) }
   }
-  useEffect(() => { void loadTasks(); void loadHabits(); void loadNotes(); void loadGoals(); void loadFinance() }, [])
+  useEffect(() => {
+    if (authState === 'authenticated') { void loadTasks(); void loadHabits(); void loadNotes(); void loadGoals(); void loadFinance() }
+  }, [authState])
   const searchResults = useMemo<SearchResult[]>(() => {
     const term = query.trim().toLowerCase()
     const results: SearchResult[] = []
@@ -146,7 +213,7 @@ function App() {
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(true); setSearchIndex(0) }
-      if (event.key === 'Escape') { setShowForm(false); setSearchOpen(false) }
+      if (event.key === 'Escape') { setShowForm(false); setSearchOpen(false); setMobileMoreOpen(false) }
     }
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
@@ -176,7 +243,7 @@ function App() {
     event.preventDefault(); if (!draft.title.trim()) return
     setSaving(true); setError('')
     try {
-      const response = await fetch(editing ? `/api/tasks/${editing.id}` : '/api/tasks', { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim(), due_date: draft.due_date || null }) })
+      const response = await apiFetch(editing ? `/api/tasks/${editing.id}` : '/api/tasks', { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim(), due_date: draft.due_date || null }) })
       if (!response.ok) throw new Error('Unable to save task.')
       const saved: Task = await response.json()
       setTasks(current => editing ? current.map(task => task.id === saved.id ? saved : task) : [saved, ...current])
@@ -186,19 +253,19 @@ function App() {
   }
   async function toggleTask(task: Task) {
     try {
-      const response = await fetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...task, schedule_time: task.schedule_time?.slice(0, 5) || null, completed: !task.completed }) })
+      const response = await apiFetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...task, schedule_time: task.schedule_time?.slice(0, 5) || null, completed: !task.completed }) })
       if (!response.ok) throw new Error()
       const updated: Task = await response.json(); setTasks(current => current.map(item => item.id === task.id ? updated : item))
     } catch { setError('Could not update that task.') }
   }
   async function deleteTask(task: Task) {
-    try { const response = await fetch(`/api/tasks/${task.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTasks(current => current.filter(item => item.id !== task.id)) }
+    try { const response = await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTasks(current => current.filter(item => item.id !== task.id)) }
     catch { setError('Could not delete that task.') }
   }
   async function saveHabit(draft: HabitDraft, habit: Habit | null): Promise<boolean> {
     setHabitError('')
     try {
-      const response = await fetch(habit ? `/api/habits/${habit.id}` : '/api/habits', { method: habit ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(draft) })
+      const response = await apiFetch(habit ? `/api/habits/${habit.id}` : '/api/habits', { method: habit ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(draft) })
       if (!response.ok) throw new Error()
       const saved: Habit = await response.json()
       setHabits(current => habit ? current.map(item => item.id === saved.id ? saved : item) : [...current, saved])
@@ -208,7 +275,7 @@ function App() {
   async function deleteHabit(habit: Habit) {
     if (!window.confirm(`Delete “${habit.title}” and its check-in history?`)) return
     try {
-      const response = await fetch(`/api/habits/${habit.id}`, { method: 'DELETE' })
+      const response = await apiFetch(`/api/habits/${habit.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setHabits(current => current.filter(item => item.id !== habit.id))
     } catch { setHabitError('Could not delete that habit.') }
@@ -216,7 +283,7 @@ function App() {
   async function toggleHabit(habit: Habit, date: string) {
     const existing = habit.check_ins.find(entry => entry.completed_on === date)
     try {
-      const response = await fetch(existing ? `/api/habits/${habit.id}/check-ins/${date}` : `/api/habits/${habit.id}/check-ins`, {
+      const response = await apiFetch(existing ? `/api/habits/${habit.id}/check-ins/${date}` : `/api/habits/${habit.id}/check-ins`, {
         method: existing ? 'DELETE' : 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         ...(existing ? {} : { body: JSON.stringify({ completed_on: date }) }),
@@ -229,7 +296,7 @@ function App() {
   async function saveNote(draft: NoteDraft, note: Note | null): Promise<Note | null> {
     setNoteError('')
     try {
-      const response = await fetch(note ? `/api/notes/${note.id}` : '/api/notes', { method: note ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim() }) })
+      const response = await apiFetch(note ? `/api/notes/${note.id}` : '/api/notes', { method: note ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim() }) })
       if (!response.ok) throw new Error()
       const saved: Note = await response.json()
       setNotes(current => note ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
@@ -242,7 +309,7 @@ function App() {
   async function deleteNote(note: Note) {
     if (!window.confirm(`Delete “${note.title}”?`)) return
     try {
-      const response = await fetch(`/api/notes/${note.id}`, { method: 'DELETE' })
+      const response = await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setNotes(current => current.filter(item => item.id !== note.id))
     } catch { setNoteError('Could not delete that note.') }
@@ -250,7 +317,7 @@ function App() {
   async function saveGoal(draft: GoalDraft, goal: Goal | null): Promise<Goal | null> {
     setGoalError('')
     try {
-      const response = await fetch(goal ? `/api/goals/${goal.id}` : '/api/goals', { method: goal ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, deadline: draft.deadline || null }) })
+      const response = await apiFetch(goal ? `/api/goals/${goal.id}` : '/api/goals', { method: goal ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, deadline: draft.deadline || null }) })
       if (!response.ok) throw new Error()
       const saved: Goal = await response.json()
       setGoals(current => goal ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
@@ -260,14 +327,14 @@ function App() {
   async function deleteGoal(goal: Goal) {
     if (!window.confirm(`Delete “${goal.title}” and its milestones?`)) return
     try {
-      const response = await fetch(`/api/goals/${goal.id}`, { method: 'DELETE' })
+      const response = await apiFetch(`/api/goals/${goal.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setGoals(current => current.filter(item => item.id !== goal.id))
     } catch { setGoalError('Could not delete that goal.') }
   }
   async function saveMilestone(goal: Goal, title: string): Promise<boolean> {
     try {
-      const response = await fetch(`/api/goals/${goal.id}/milestones`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title }) })
+      const response = await apiFetch(`/api/goals/${goal.id}/milestones`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title }) })
       if (!response.ok) throw new Error()
       const milestone: Milestone = await response.json()
       setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: [...item.milestones, milestone] } : item))
@@ -276,7 +343,7 @@ function App() {
   }
   async function toggleMilestone(goal: Goal, milestone: Milestone) {
     try {
-      const response = await fetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title: milestone.title, completed: !milestone.completed }) })
+      const response = await apiFetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title: milestone.title, completed: !milestone.completed }) })
       if (!response.ok) throw new Error()
       const updated: Milestone = await response.json()
       setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: item.milestones.map(entry => entry.id === updated.id ? updated : entry) } : item))
@@ -284,7 +351,7 @@ function App() {
   }
   async function deleteMilestone(goal: Goal, milestone: Milestone) {
     try {
-      const response = await fetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'DELETE' })
+      const response = await apiFetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: item.milestones.filter(entry => entry.id !== milestone.id) } : item))
     } catch { setGoalError('Could not remove that milestone.') }
@@ -292,7 +359,7 @@ function App() {
   async function saveTransaction(draft: TransactionDraft, transaction: MoneyTransaction | null): Promise<MoneyTransaction | null> {
     setFinanceError('')
     try {
-      const response = await fetch(transaction ? `/api/transactions/${transaction.id}` : '/api/transactions', { method: transaction ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, amount: Number(draft.amount), description: draft.description || null }) })
+      const response = await apiFetch(transaction ? `/api/transactions/${transaction.id}` : '/api/transactions', { method: transaction ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, amount: Number(draft.amount), description: draft.description || null }) })
       if (!response.ok) throw new Error()
       const saved: MoneyTransaction = await response.json()
       setTransactions(current => transaction ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
@@ -301,13 +368,13 @@ function App() {
   }
   async function deleteTransaction(transaction: MoneyTransaction) {
     if (!window.confirm(`Delete this ${transaction.type}?`)) return
-    try { const response = await fetch(`/api/transactions/${transaction.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTransactions(current => current.filter(item => item.id !== transaction.id)) }
+    try { const response = await apiFetch(`/api/transactions/${transaction.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTransactions(current => current.filter(item => item.id !== transaction.id)) }
     catch { setFinanceError('Could not delete that transaction.') }
   }
   async function saveBudget(draft: BudgetDraft, budget: Budget | null): Promise<Budget | null> {
     setFinanceError('')
     try {
-      const response = await fetch(budget ? `/api/budgets/${budget.id}` : '/api/budgets', { method: budget ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, amount: Number(draft.amount) }) })
+      const response = await apiFetch(budget ? `/api/budgets/${budget.id}` : '/api/budgets', { method: budget ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, amount: Number(draft.amount) }) })
       if (!response.ok) throw new Error()
       const saved: Budget = await response.json()
       setBudgets(current => current.some(item => item.id === saved.id) ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
@@ -316,12 +383,16 @@ function App() {
   }
   async function deleteBudget(budget: Budget) {
     if (!window.confirm(`Delete the ${budget.category} budget?`)) return
-    try { const response = await fetch(`/api/budgets/${budget.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setBudgets(current => current.filter(item => item.id !== budget.id)) }
+    try { const response = await apiFetch(`/api/budgets/${budget.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setBudgets(current => current.filter(item => item.id !== budget.id)) }
     catch { setFinanceError('Could not delete that budget.') }
   }
 
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
-  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  const dateLabel = new Date().toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
+
+  if (authState !== 'authenticated') {
+    return <AuthPage checking={authState === 'checking'} error={authError} onSubmit={submitAuthentication} />
+  }
 
   return <div className={`shell ${resolvedTheme === 'light' ? 'theme-light' : ''}`}>
     <aside className="sidebar">
@@ -338,14 +409,23 @@ function App() {
         <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>Insights</button>
         <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>Settings</button>
         <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>All tasks</button>
+        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen}><span className="nav-icon">···</span>More</button>
       </nav>
-      <div className="sidebar-bottom"><div className="avatar">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div><div className="profile-copy"><strong>{preferences.displayName}</strong><span>Personal</span></div><span className="profile-more">···</span></div>
+      {mobileMoreOpen && <div className="mobile-more-menu" role="menu" aria-label="More sections">
+        <button role="menuitem" onClick={() => { setView('goals'); setMobileMoreOpen(false) }}><span>↗</span>Goals</button>
+        <button role="menuitem" onClick={() => { setView('finance'); setMobileMoreOpen(false) }}><span>Rp</span>Finance</button>
+        <button role="menuitem" onClick={() => { setView('insights'); setMobileMoreOpen(false) }}><span>▥</span>Insights</button>
+        <button role="menuitem" onClick={() => { setView('settings'); setMobileMoreOpen(false) }}><span>⚙</span>Settings</button>
+        <button role="menuitem" onClick={() => { setView('all'); setMobileMoreOpen(false) }}><span>☷</span>All tasks</button>
+      </div>}
+      <div className="sidebar-bottom"><div className="avatar">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div><div className="profile-copy"><strong>{preferences.displayName}</strong><span>{authUser?.email}</span></div><button className="profile-more logout-button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out">↗</button></div>
     </aside>
 
     <main className="main">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> {view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks'}</div><div className="mobile-brand"><span className="brand-mark"><LumaMark /></span><strong>LUMA</strong></div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder="Search everything"/><kbd>⌘ K</kbd></label><div className="avatar small" aria-label="Personal workspace">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div></div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> {view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks'}</div><div className="mobile-brand"><span className="brand-mark"><LumaMark /></span><strong>LUMA</strong></div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder="Search everything"/><kbd>⌘ K</kbd></label><button className="avatar small account-button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</button></div></header>
       <div className="content">
         {error && <div className="error-banner"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
+        {view === 'overview' && showOnboarding && authUser && <OnboardingCard onNavigate={setView} onDismiss={() => { localStorage.setItem(`luma:onboarding:${authUser.id}`, 'done'); setShowOnboarding(false) }} />}
         {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={loading} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} /> : <>
         <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>let’s make today count.</span></h1><p>A little clarity goes a long way.</p></div><button className="primary-button" onClick={() => startCreate()}><span>＋</span> New task</button></section>
         <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
@@ -365,6 +445,53 @@ function App() {
   </div>
 }
 
+function OnboardingCard({ onNavigate, onDismiss }: { onNavigate: (view: 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all') => void; onDismiss: () => void }) {
+  return <section className="onboarding-card" aria-labelledby="onboarding-title">
+    <div className="onboarding-top"><div><span className="eyebrow">A GENTLE START</span><h2 id="onboarding-title">Make LUMA yours.</h2><p>Three small steps are enough to get going.</p></div><button className="onboarding-dismiss" onClick={onDismiss} aria-label="Dismiss getting started guide">×</button></div>
+    <div className="onboarding-steps"><button onClick={() => onNavigate('planner')}><span>01</span><strong>Shape your day</strong><small>Make a little space for what matters.</small><i>→</i></button><button onClick={() => onNavigate('habits')}><span>02</span><strong>Choose a rhythm</strong><small>Start with one habit you can keep.</small><i>→</i></button><button onClick={() => onNavigate('goals')}><span>03</span><strong>Set a direction</strong><small>Turn a bigger idea into a goal.</small><i>→</i></button></div>
+  </section>
+}
+
+function AuthPage({ checking, error, onSubmit }: { checking: boolean; error: string; onSubmit: (mode: 'login' | 'register', values: { name?: string; email: string; password: string; password_confirmation?: string }) => Promise<void> }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [passwordConfirmation, setPasswordConfirmation] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    setSubmitting(true)
+    await onSubmit(mode, { name, email, password, ...(mode === 'register' ? { password_confirmation: passwordConfirmation } : {}) })
+    setSubmitting(false)
+  }
+
+  return <main className="auth-screen">
+    <section className="auth-card">
+      <div className="auth-story">
+        <a className="auth-brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
+        <div className="auth-story-copy"><span className="eyebrow">A LITTLE MORE ROOM TO LIVE</span><h1>Make space for <em>what matters.</em></h1><p>Your plans, habits, notes, and goals—together in a calmer place.</p></div>
+        <div className="auth-orbit" aria-hidden="true"><span/><i/><b/></div>
+        <div className="auth-privacy"><span>✦</span> Your personal space, made yours.</div>
+      </div>
+      <div className="auth-form-wrap">
+        <div className="auth-form-heading"><span className="eyebrow">{mode === 'login' ? 'YOUR SPACE IS READY' : 'START WITH A CLEARER DAY'}</span><h2>{checking ? 'Just a moment.' : mode === 'login' ? 'Welcome back.' : 'Create your space.'}</h2><p>{checking ? 'Opening your private workspace…' : mode === 'login' ? 'Sign in to pick up where you left off.' : 'A few details and your personal workspace is ready.'}</p></div>
+        {checking ? <div className="auth-loading"><span className="loader"/></div> : <form className="auth-form" onSubmit={handleSubmit}>
+          {mode === 'register' && <label className="auth-field">Your name<input autoComplete="name" maxLength={60} required value={name} onChange={event => setName(event.target.value)} placeholder="How should we call you?"/></label>}
+          <label className="auth-field">Email address<input autoComplete="email" type="email" maxLength={255} required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/></label>
+          <label className="auth-field">Password<input autoComplete={mode === 'login' ? 'current-password' : 'new-password'} type="password" minLength={mode === 'register' ? 10 : undefined} required value={password} onChange={event => setPassword(event.target.value)} placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'}/></label>
+          {mode === 'register' && <label className="auth-field">Confirm password<input autoComplete="new-password" type="password" minLength={10} required value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} placeholder="Enter your password again"/></label>}
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <button className="auth-submit" disabled={submitting}>{submitting ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}<span>→</span></button>
+        </form>}
+        {!checking && <div className="auth-switch">{mode === 'login' ? 'New to LUMA?' : 'Already have an account?'} <button onClick={() => { setMode(current => current === 'login' ? 'register' : 'login') }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></div>}
+        <div className="auth-footnote"><span className="auth-lock">⌑</span><span>Your workspace is private and only accessible after you sign in.</span></div>
+      </div>
+    </section>
+  </main>
+}
+
 function TaskRow({ task, onToggle, onEdit, onDelete }: { task: Task; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void }) {
   return <article className={`task-row ${task.completed ? 'is-complete' : ''}`}><button className="check-button" onClick={() => onToggle(task)} aria-label={task.completed ? 'Mark incomplete' : 'Complete task'}>{task.completed && '✓'}</button><button className="task-title-button" onClick={() => onEdit(task)}><span className="task-title">{task.title}</span>{task.description && <span className="task-description">{task.description}</span>}</button><span className={`priority-dot ${task.priority}`} title={`${task.priority} priority`}/><span className="task-date">{fmt(task.due_date)}</span><div className="row-actions"><button onClick={() => onEdit(task)} aria-label="Edit task">✎</button><button onClick={() => onDelete(task)} aria-label="Delete task">×</button></div></article>
 }
@@ -374,8 +501,8 @@ function PlannerView({ tasks, loading, selectedDate, query, weekStartsOn, onSele
   const start = fromDateKey(days[0])
   const end = fromDateKey(days[6])
   const weekLabel = start.getMonth() === end.getMonth()
-    ? `${start.toLocaleDateString('en-US', { month: 'long' })} ${start.getDate()} – ${end.getDate()}, ${end.getFullYear()}`
-    : `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+    ? `${start.toLocaleDateString(getLocale(), { month: 'long' })} ${start.getDate()} – ${end.getDate()}, ${end.getFullYear()}`
+    : `${start.toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(getLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}`
   const dayTasks = tasks.filter(task => (task.schedule_date || task.due_date) === selectedDate && task.title.toLowerCase().includes(query.toLowerCase()))
   const anytime = dayTasks.filter(task => !task.schedule_time).sort((a, b) => Number(a.completed) - Number(b.completed))
   const timed = dayTasks.filter(task => task.schedule_time).sort((a, b) => (a.schedule_time || '').localeCompare(b.schedule_time || ''))
@@ -384,11 +511,11 @@ function PlannerView({ tasks, loading, selectedDate, query, weekStartsOn, onSele
   return <>
     <section className="planner-heading"><div><div className="eyebrow">MAKE SPACE FOR WHAT MATTERS</div><h1>Your week, <span>with room to breathe.</span></h1><p>Plan gently. Leave a little space between things.</p></div><button className="primary-button" onClick={onCreate}><span>＋</span> Plan a task</button></section>
     <section className="planner-panel"><div className="planner-toolbar"><div className="week-controls"><button onClick={() => onMoveWeek(-1)} aria-label="Previous week">‹</button><button onClick={() => onMoveWeek(1)} aria-label="Next week">›</button><strong>{weekLabel}</strong></div><button className="today-button" onClick={() => onSelectDate(today())}>Today</button></div>
-      <div className="week-strip">{days.map(date => <button key={date} className={`week-day ${date === selectedDate ? 'selected' : ''} ${date === today() ? 'is-today' : ''}`} onClick={() => onSelectDate(date)}><span>{fromDateKey(date).toLocaleDateString('en-US', { weekday: 'short' })}</span><strong>{dayNumber(date)}</strong><i>{countFor(date) > 0 ? countFor(date) : ''}</i></button>)}</div>
+      <div className="week-strip">{days.map(date => <button key={date} className={`week-day ${date === selectedDate ? 'selected' : ''} ${date === today() ? 'is-today' : ''}`} onClick={() => onSelectDate(date)}><span>{fromDateKey(date).toLocaleDateString(getLocale(), { weekday: 'short' })}</span><strong>{dayNumber(date)}</strong><i>{countFor(date) > 0 ? countFor(date) : ''}</i></button>)}</div>
       <div className="agenda-heading"><div><span className="eyebrow">DAY PLAN</span><h2>{longDate(selectedDate)}</h2></div><span className="agenda-count">{dayTasks.length} {dayTasks.length === 1 ? 'item' : 'items'}</span></div>
       {loading ? <div className="empty-state"><div className="loader"/><span>Loading your agenda…</span></div> : <>
         {anytime.length > 0 && <div className="anytime-group"><div className="anytime-label">ANYTIME</div>{anytime.map(task => <PlannerTask key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}</div>}
-        <div className="timeline">{hours.map(hour => { const hourTasks = timed.filter(task => Number(task.schedule_time?.slice(0, 2)) === hour); return <div className="time-slot" key={hour}><div className="time-label">{new Date(2000, 0, 1, hour).toLocaleTimeString('en-US', { hour: 'numeric', hour12: true })}</div><div className="slot-content">{hourTasks.map(task => <PlannerTask key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}<button className="slot-add" onClick={() => onCreateAt(`${String(hour).padStart(2, '0')}:00`)} aria-label={`Add task at ${hour}:00`}>＋</button></div></div> })}</div>
+        <div className="timeline">{hours.map(hour => { const hourTasks = timed.filter(task => Number(task.schedule_time?.slice(0, 2)) === hour); return <div className="time-slot" key={hour}><div className="time-label">{new Date(2000, 0, 1, hour).toLocaleTimeString(getLocale(), { hour: 'numeric', hour12: true })}</div><div className="slot-content">{hourTasks.map(task => <PlannerTask key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}<button className="slot-add" onClick={() => onCreateAt(`${String(hour).padStart(2, '0')}:00`)} aria-label={`Add task at ${hour}:00`}>＋</button></div></div> })}</div>
         {dayTasks.length === 0 && <div className="planner-empty"><span>✳</span><strong>A clear day is a good plan, too.</strong><button className="text-button" onClick={onCreate}>＋ Add something to this day</button></div>}
       </>}
     </section>
@@ -429,7 +556,7 @@ function HabitCard({ habit, days, onToggle, onEdit, onDelete }: { habit: Habit; 
   let streak = 0
   while (checked.has(streakDate)) { streak += 1; streakDate = moveDate(streakDate, -1) }
   const percent = Math.min(100, Math.round(weeklyCount / habit.target_per_week * 100))
-  return <article className="habit-card"><div className="habit-card-top"><div className="habit-symbol">✳</div><div className="habit-actions"><button onClick={() => onEdit(habit)} aria-label={`Edit ${habit.title}`}>✎</button><button onClick={() => onDelete(habit)} aria-label={`Delete ${habit.title}`}>×</button></div></div><h2>{habit.title}</h2>{habit.description && <p>{habit.description}</p>}<div className="habit-stats"><span><strong>{streak}</strong> day streak</span><span><strong>{weeklyCount}/{habit.target_per_week}</strong> this week</span></div><div className="habit-week">{days.map(date => { const isChecked = checked.has(date); const future = date > today(); return <button key={date} className={`habit-day ${isChecked ? 'checked' : ''} ${future ? 'future' : ''}`} disabled={future} onClick={() => onToggle(habit, date)} aria-label={`${longDate(date)}${isChecked ? ', completed' : ', not completed'}`} title={longDate(date)}><span>{fromDateKey(date).toLocaleDateString('en-US', { weekday: 'narrow' })}</span><i>{isChecked ? '✓' : dayNumber(date)}</i></button> })}</div><div className="habit-meter"><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><span>{percent}%</span></div></article>
+  return <article className="habit-card"><div className="habit-card-top"><div className="habit-symbol">✳</div><div className="habit-actions"><button onClick={() => onEdit(habit)} aria-label={`Edit ${habit.title}`}>✎</button><button onClick={() => onDelete(habit)} aria-label={`Delete ${habit.title}`}>×</button></div></div><h2>{habit.title}</h2>{habit.description && <p>{habit.description}</p>}<div className="habit-stats"><span><strong>{streak}</strong> day streak</span><span><strong>{weeklyCount}/{habit.target_per_week}</strong> this week</span></div><div className="habit-week">{days.map(date => { const isChecked = checked.has(date); const future = date > today(); return <button key={date} className={`habit-day ${isChecked ? 'checked' : ''} ${future ? 'future' : ''}`} disabled={future} onClick={() => onToggle(habit, date)} aria-label={`${longDate(date)}${isChecked ? ', completed' : ', not completed'}`} title={longDate(date)}><span>{fromDateKey(date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span><i>{isChecked ? '✓' : dayNumber(date)}</i></button> })}</div><div className="habit-meter"><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><span>{percent}%</span></div></article>
 }
 
 function NotesView({ notes, loading, error, onRetry, onSave, onUpdate, onDelete }: { notes: Note[]; loading: boolean; error: string; onRetry: () => void; onSave: (draft: NoteDraft, note: Note | null) => Promise<Note | null>; onUpdate: (note: Note, changes: Partial<NoteDraft>) => Promise<void>; onDelete: (note: Note) => void }) {
@@ -520,7 +647,7 @@ function FinanceView({ transactions, budgets, query, loading, error, onRetry, on
   async function submitTransaction(event: FormEvent) { event.preventDefault(); setSaving(true); const saved = await onSaveTransaction(transactionDraft, editing); setSaving(false); if (saved) setTransactionOpen(false) }
   function openBudget(item: Budget | null = null) { setEditingBudget(item); setBudgetDraft(item ? { category: item.category, period: item.period.slice(0, 10), amount: item.amount } : { category: 'Food', period: `${month}-01`, amount: '' }); setBudgetOpen(true) }
   async function submitBudget(event: FormEvent) { event.preventDefault(); setSaving(true); const saved = await onSaveBudget(budgetDraft, editingBudget); setSaving(false); if (saved) setBudgetOpen(false) }
-  const displayMonth = new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+  const displayMonth = new Date(`${month}-01T12:00:00`).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' })
   const currency = readPreferences().currency
   return <>
     <section className="finance-heading"><div><div className="eyebrow">A CLEARER PICTURE, ONE CHOICE AT A TIME</div><h1>Your money, <span>with a little more clarity.</span></h1><p>Just the numbers you choose to keep.</p></div><button className="primary-button" onClick={openNewTransaction}><span>＋</span> Add transaction</button></section>
@@ -554,7 +681,7 @@ function InsightsView({ tasks, habits, goals, transactions, budgets, weekStartsO
   return <>
     <section className="insights-heading"><div><div className="eyebrow">A LOOK BACK, WITHOUT THE SCORECARD</div><h1>Notice what’s <span>moving forward.</span></h1><p>Only your recorded activity, gathered in one quiet place.</p></div></section>
     <section className="insight-cards"><article><span>COMPLETED THIS WEEK</span><strong>{weekTasks}</strong><small>{weekTasks === 1 ? 'task finished' : 'tasks finished'}</small></article><article><span>HABIT RHYTHM</span><strong>{habitScore}%</strong><small>{habitEntries} of {habitTarget} weekly check-ins</small></article><article><span>ACTIVE GOALS</span><strong>{activeGoals.length}</strong><small>{activeGoals.length ? `${goalProgress}% average milestone progress` : 'No active goals yet'}</small></article><article><span>SPENDING THIS MONTH</span><strong>{idr(monthExpenses)}</strong><small>{monthBudget ? `${Math.round(monthExpenses / monthBudget * 100)}% of budgets` : 'No monthly budgets set'}</small></article></section>
-    <section className="insight-panels"><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">TASKS FINISHED</span><h2>This week</h2></div><span className="insight-period">{fmt(days[0])} – {fmt(days[6])}</span></div><div className="weekly-bars">{days.map((date, index) => <div className="weekly-bar" key={date}><span>{completedByDay[index]}</span><div><i style={{ height: `${Math.max(3, completedByDay[index] / maxCompleted * 100)}%` }}/></div><small>{fromDateKey(date).toLocaleDateString('en-US', { weekday: 'narrow' })}</small></div>)}</div></article><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">BUDGET PICTURE</span><h2>This month</h2></div><span className="insight-period">{new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span></div>{budgets.filter(item => item.period.slice(0, 7) === month).length ? <div className="insight-budget-list">{budgets.filter(item => item.period.slice(0, 7) === month).map(budget => { const spent = transactions.filter(item => item.type === 'expense' && item.category === budget.category && item.transaction_date.slice(0, 7) === month).reduce((sum, item) => sum + Number(item.amount), 0); const progress = Math.min(100, Math.round(spent / Number(budget.amount) * 100)); return <div className="budget-row" key={budget.id}><div className="budget-row-head"><span>{budget.category}</span><strong>{idr(spent)} <small> / {idr(budget.amount)}</small></strong></div><div className="spend-track"><i className={progress >= 100 ? 'over' : ''} style={{ width: `${progress}%` }}/></div></div> })}</div> : <div className="finance-empty">Set a monthly budget to see how it’s tracking.</div>}</article></section>
+    <section className="insight-panels"><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">TASKS FINISHED</span><h2>This week</h2></div><span className="insight-period">{fmt(days[0])} – {fmt(days[6])}</span></div><div className="weekly-bars">{days.map((date, index) => <div className="weekly-bar" key={date}><span>{completedByDay[index]}</span><div><i style={{ height: `${Math.max(3, completedByDay[index] / maxCompleted * 100)}%` }}/></div><small>{fromDateKey(date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</small></div>)}</div></article><article className="finance-panel"><div className="finance-panel-heading"><div><span className="eyebrow">BUDGET PICTURE</span><h2>This month</h2></div><span className="insight-period">{new Date(`${month}-01T12:00:00`).toLocaleDateString(getLocale(), { month: 'short', year: 'numeric' })}</span></div>{budgets.filter(item => item.period.slice(0, 7) === month).length ? <div className="insight-budget-list">{budgets.filter(item => item.period.slice(0, 7) === month).map(budget => { const spent = transactions.filter(item => item.type === 'expense' && item.category === budget.category && item.transaction_date.slice(0, 7) === month).reduce((sum, item) => sum + Number(item.amount), 0); const progress = Math.min(100, Math.round(spent / Number(budget.amount) * 100)); return <div className="budget-row" key={budget.id}><div className="budget-row-head"><span>{budget.category}</span><strong>{idr(spent)} <small> / {idr(budget.amount)}</small></strong></div><div className="spend-track"><i className={progress >= 100 ? 'over' : ''} style={{ width: `${progress}%` }}/></div></div> })}</div> : <div className="finance-empty">Set a monthly budget to see how it’s tracking.</div>}</article></section>
     <div className="bottom-note"><span>✦</span> A pattern is information, not a verdict.</div>
   </>
 }
@@ -569,7 +696,7 @@ function OverviewView({ tasks, habits, goals, transactions, currency, loading, o
   const monthlySpending = transactions.filter(transaction => transaction.type === 'expense' && transaction.transaction_date.slice(0, 7) === month).reduce((sum, transaction) => sum + Number(transaction.amount), 0)
   const soonGoals = activeGoals.filter(goal => goal.deadline).sort((a, b) => (a.deadline || '').localeCompare(b.deadline || '')).slice(0, 3)
   return <>
-    <section className="overview-welcome"><div><div className="eyebrow">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>{greeting}, <span>let’s make today count.</span></h1><p>A little clarity goes a long way.</p></div><div className="overview-actions"><button className="secondary-button" onClick={() => onNavigate('planner')}>Open planner</button><button className="primary-button" onClick={onCreate}><span>＋</span> New task</button></div></section>
+    <section className="overview-welcome"><div><div className="eyebrow">{new Date().toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>{greeting}, <span>let’s make today count.</span></h1><p>A little clarity goes a long way.</p></div><div className="overview-actions"><button className="secondary-button" onClick={() => onNavigate('planner')}>Open planner</button><button className="primary-button" onClick={onCreate}><span>＋</span> New task</button></div></section>
     <section className="overview-stats"><button onClick={() => onNavigate('today')}><span>TODAY’S OPEN TASKS</span><strong>{loading ? '—' : dueToday.length}</strong><small>{completedToday} completed today</small></button><button onClick={() => onNavigate('habits')}><span>HABITS CHECKED IN</span><strong>{habitDoneToday}<i> / {habits.length}</i></strong><small>Keep your own rhythm</small></button><button onClick={() => onNavigate('goals')}><span>ACTIVE GOALS</span><strong>{activeGoals.length}</strong><small>Growing at your pace</small></button><button onClick={() => onNavigate('finance')}><span>SPENT THIS MONTH</span><strong>{idr(monthlySpending, currency)}</strong><small>From your recorded expenses</small></button></section>
     <section className="overview-columns"><article className="overview-panel"><div className="overview-panel-heading"><div><span className="eyebrow">YOUR NEXT FEW STEPS</span><h2>Today’s agenda</h2></div><button className="text-button" onClick={() => onNavigate('today')}>See all →</button></div>{loading ? <div className="empty-state"><div className="loader"/></div> : dueToday.length ? <div className="overview-task-list">{dueToday.slice(0, 5).map(task => <TaskRow key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}</div> : <div className="overview-empty"><span>✳</span><strong>Nothing pressing today.</strong><small>Leave a little room for yourself.</small></div>}</article><article className="overview-panel"><div className="overview-panel-heading"><div><span className="eyebrow">A LONGER VIEW</span><h2>On the horizon</h2></div><button className="text-button" onClick={() => onNavigate('goals')}>Goals →</button></div>{soonGoals.length ? <div className="horizon-list">{soonGoals.map(goal => { const progress = goal.milestones.length ? Math.round(goal.milestones.filter(item => item.completed).length / goal.milestones.length * 100) : 0; return <button className="horizon-item" key={goal.id} onClick={() => onNavigate('goals')}><div><strong>{goal.title}</strong><span>{goal.deadline ? `Target ${fmt(goal.deadline)}` : 'No target date'}</span></div><div className="horizon-progress"><i><b style={{ width: `${progress}%` }}/></i><small>{progress}%</small></div></button> })}</div> : <div className="overview-empty"><span>↗</span><strong>Give something a direction.</strong><button className="text-button" onClick={() => onNavigate('goals')}>Explore goals</button></div>}</article></section>
     <div className="bottom-note"><span>✦</span> You don’t have to do it all today.</div>
@@ -589,6 +716,7 @@ function SettingsView({ preferences, onChange, data }: { preferences: Preference
     <section className="settings-layout"><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>Your workspace</strong><small>A name for this personal space.</small></div></div><label className="settings-field">Display name<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>Appearance</strong><small>Choose a fixed theme or switch automatically at night.</small></div></div><label className="settings-field">Theme<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Auto · dark from 6 PM to 6 AM</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>Calendar rhythm</strong><small>Choose which day begins your week.</small></div></div><label className="settings-field">Week starts on<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>Monday</option><option value={0}>Sunday</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◎</span><div><strong>Regional format</strong><small>Set how dates and times are displayed.</small></div></div><label className="settings-field">Format<select value={preferences.locale} onChange={event => onChange({ ...preferences, locale: event.target.value as Preferences['locale'] })}><option value="id-ID">Indonesia (DD/MM/YYYY)</option><option value="en-US">United States (MM/DD/YYYY)</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>Currency display</strong><small>Set how finance amounts are shown.</small></div></div><label className="settings-field">Currency<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">Indonesian Rupiah (IDR)</option><option value="USD">US Dollar (USD)</option></select></label><p className="settings-hint">Changing this label does not convert stored amounts.</p></article>
       <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>Your data, in your hands</strong><small>Download the records currently in your LUMA database.</small></div></div><button className="secondary-button" onClick={exportData}>Export data as JSON</button></article>
     </section>

@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Task extends Model
 {
+    use BelongsToAuthenticatedUser;
+
     protected $fillable = [
         'title',
         'description',

@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Habit extends Model
 {
+    use BelongsToAuthenticatedUser;
+
     protected $fillable = ['title', 'description', 'target_per_week'];
 
     protected function casts(): array
