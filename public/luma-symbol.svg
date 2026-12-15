@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="luma-metal" x1="13" y1="11" x2="81" y2="82" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".34" stop-color="#dedbd4"/>
+      <stop offset=".62" stop-color="#aaa69e"/>
+      <stop offset="1" stop-color="#f7f5ef"/>
+    </linearGradient>
+    <radialGradient id="luma-sheen" cx="0" cy="0" r="1" gradientTransform="matrix(42 47 -32 28 29 22)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".62"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M48 4C48 25 26 48 4 48c22 0 44 23 44 44 0-21 22-44 44-44C70 48 48 25 48 4Z" fill="url(#luma-metal)"/>
+  <path d="M48 4C48 25 26 48 4 48c22 0 44 23 44 44 0-21 22-44 44-44C70 48 48 25 48 4Z" fill="url(#luma-sheen)"/>
+  <path d="M48 8c0 19-20 40-40 40m40-40c0 19 20 40 40 40" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/>
+</svg>

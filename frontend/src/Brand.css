@@ -1,0 +1,16 @@
+.brand-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#24231f,#111110);border-color:#39362f;box-shadow:inset 0 1px #ffffff12,0 3px 12px #0003}
+.brand-mark img{display:block;width:25px;height:25px;object-fit:contain}
+.brand-lockup strong{font-size:13px;letter-spacing:.34em}
+.brand-lockup small{font-size:7px;letter-spacing:.24em}
+.mobile-brand .brand-mark{width:32px;height:32px;border-radius:10px}
+.mobile-brand .brand-mark img{width:22px;height:22px}
+.mobile-brand .brand-lockup{display:grid;gap:4px}
+.mobile-brand strong{font-size:12px;letter-spacing:.34em}
+.mobile-brand small{color:#858078;font-size:6px;font-weight:500;letter-spacing:.17em;white-space:nowrap}
+.auth-brand .brand-mark{width:43px;height:43px;border-radius:13px}
+.auth-brand .brand-mark img{width:29px;height:29px}
+.install-glyph img{display:block;width:20px;height:20px;object-fit:contain}
+.theme-light .brand-mark,.theme-light .mobile-brand .brand-mark{border-color:#d0c9bc;background:linear-gradient(145deg,#f4f1ea,#e8e4dc);box-shadow:inset 0 1px #fff,0 2px 8px #25211612}
+.theme-light .brand-lockup small{color:#77736b}
+.theme-light .mobile-brand{color:#34312b}
+@media(max-width:760px){.brand-mark{width:34px;height:34px}.brand-mark img{width:23px;height:23px}.auth-brand .brand-mark{width:36px;height:36px}.auth-brand .brand-mark img{width:25px;height:25px}}

@@ -1,5 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#171614"/>
-  <rect x="2" y="2" width="508" height="508" rx="110" fill="none" stroke="#4a453b" stroke-width="4"/>
-  <path d="M256 126 282 230 386 256 282 282 256 386 230 282 126 256 230 230Z" fill="#ebe7dc"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="metal" x1="84" y1="80" x2="428" y2="432" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".34" stop-color="#dedbd4"/>
+      <stop offset=".62" stop-color="#aaa69e"/>
+      <stop offset="1" stop-color="#f7f5ef"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="0" cy="0" r="1" gradientTransform="matrix(210 235 -160 140 165 110)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".62"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#111110"/>
+  <rect x="2" y="2" width="508" height="508" rx="114" stroke="#48453e" stroke-opacity=".85" stroke-width="4"/>
+  <path d="M256 82c0 112-118 174-174 174 56 0 174 62 174 174 0-112 118-174 174-174-56 0-174-62-174-174Z" fill="url(#metal)"/>
+  <path d="M256 82c0 112-118 174-174 174 56 0 174 62 174 174 0-112 118-174 174-174-56 0-174-62-174-174Z" fill="url(#sheen)"/>
+  <path d="M256 104c0 98-100 152-152 152m152-152c0 98 100 152 152 152" stroke="#fff" stroke-opacity=".52" stroke-width="4"/>
 </svg>

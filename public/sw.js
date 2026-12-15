@@ -1,5 +1,5 @@
-const CACHE_NAME = 'luma-shell-v2'
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/luma-icon.svg']
+const CACHE_NAME = 'luma-shell-v3'
+const SHELL_URLS = ['/', '/manifest.webmanifest', '/luma-icon.svg', '/luma-symbol.svg']
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -47,7 +47,7 @@ self.addEventListener('fetch', event => {
     return
   }
 
-  if (url.pathname.startsWith('/app/assets/') || url.pathname === '/luma-icon.svg' || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/app/assets/') || url.pathname === '/luma-icon.svg' || url.pathname === '/luma-symbol.svg' || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       caches.match(request).then(cached => {
         const fresh = fetch(request).then(response => {

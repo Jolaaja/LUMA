@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import './App.css'
+import './Brand.css'
 import './Account.css'
 
 type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; reminder_at: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
@@ -805,7 +806,7 @@ function App() {
     </aside>
 
     <main className="main">
-      <header className="topbar"><div className="crumb">{tr('Workspace')} <span>/</span> {tr(view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks')}</div><div className="mobile-brand"><span className="brand-mark"><LumaMark /></span><strong>LUMA</strong></div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder={tr('Search everything')}/><kbd>⌘ K</kbd></label><button className="avatar small account-button" onClick={() => void signOut()} aria-label={tr('Sign out')} title={tr('Sign out')}>{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</button></div></header>
+      <header className="topbar"><div className="crumb">{tr('Workspace')} <span>/</span> {tr(view === 'overview' ? 'Overview' : view === 'today' ? 'Today' : view === 'planner' ? 'Planner' : view === 'habits' ? 'Habits' : view === 'notes' ? 'Notes' : view === 'goals' ? 'Goals' : view === 'finance' ? 'Finance' : view === 'insights' ? 'Insights' : view === 'settings' ? 'Settings' : 'Tasks')}</div><div className="mobile-brand"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></div><div className="top-actions"><label className="search"><span>⌕</span><input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onChange={e => { setQuery(e.target.value); setSearchOpen(true); setSearchIndex(0) }} placeholder={tr('Search everything')}/><kbd>⌘ K</kbd></label><button className="avatar small account-button" onClick={() => void signOut()} aria-label={tr('Sign out')} title={tr('Sign out')}>{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</button></div></header>
       <div className="content">
         {error && view !== 'overview' && view !== 'planner' && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
         {view === 'overview' && overviewError && <div className="error-banner" role="alert"><span>{overviewError}</span><button onClick={() => void retryOverview()}>Retry</button></div>}
@@ -1195,7 +1196,7 @@ function DataUnavailable({ message, onRetry }: { message: string; onRetry?: () =
 }
 
 function LumaMark() {
-  return <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="luma-silver" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#fff"/><stop offset=".5" stopColor="#bdb8ae"/><stop offset="1" stopColor="#f8f6f1"/></linearGradient></defs><path d="M20 2.5c2.8 10.1 5 12.2 17.5 17.5C25 25.3 22.8 27.4 20 37.5 17.2 27.4 15 25.3 2.5 20 15 14.7 17.2 12.6 20 2.5Z" fill="url(#luma-silver)"/></svg>
+  return <img src="/luma-symbol.svg" alt="" aria-hidden="true" decoding="async" />
 }
 
 export default App
