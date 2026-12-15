@@ -72,10 +72,18 @@ const additionalStrings: Partial<Record<InterfaceLanguage, Record<string, string
   es: { 'Your week,': 'Tu semana,', 'with room to breathe.': 'con espacio para respirar.', 'Previous week': 'Semana anterior', 'Next week': 'Semana siguiente', 'Today’s agenda': 'Agenda de hoy', 'See all →': 'Ver todo →', Target: 'Objetivo', 'No target date': 'Sin fecha objetivo', 'Habit data is temporarily unavailable': 'Los datos de hábitos no están disponibles temporalmente', 'Start with one habit you’d like to make part of your week.': 'Empieza con un hábito que quieras incorporar a tu semana.', 'Habits checked in': 'Hábitos registrados', 'Try again': 'Reintentar' },
   zh: { 'Your week,': '这一周，', 'with room to breathe.': '从容一些。', 'Previous week': '上一周', 'Next week': '下一周', 'Today’s agenda': '今日安排', 'See all →': '查看全部 →', Target: '目标日期', 'No target date': '未设置目标日期', 'Habit data is temporarily unavailable': '暂时无法获取习惯数据', 'Start with one habit you’d like to make part of your week.': '从一个你想融入每周生活的习惯开始。', 'Habits checked in': '已打卡习惯', 'Try again': '重试' },
 }
+const greetingStrings: Record<InterfaceLanguage, Record<string, string>> = {
+  en: { 'Good night': 'Good night' },
+  id: { 'Good night': 'Selamat malam' },
+  es: { 'Good night': 'Buenas noches' },
+  zh: { 'Good night': '晚安' },
+}
 const tr = (label: string) => {
   const language = readPreferences().language
-  return languageStrings[language]?.[label] ?? featureStrings[language]?.[label] ?? settingsStrings[language]?.[label] ?? overviewStrings[language]?.[label] ?? additionalStrings[language]?.[label] ?? label
+  return greetingStrings[language]?.[label] ?? languageStrings[language]?.[label] ?? featureStrings[language]?.[label] ?? settingsStrings[language]?.[label] ?? overviewStrings[language]?.[label] ?? additionalStrings[language]?.[label] ?? label
 }
+const getTimeGreeting = (hour = new Date().getHours()) =>
+  hour < 5 || hour >= 21 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 function getAutomaticTheme(): 'dark' | 'light' { const hour = new Date().getHours(); return hour >= 18 || hour < 6 ? 'dark' : 'light' }
 let csrfToken = ''
 async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -735,7 +743,7 @@ function App() {
     catch { setFinanceError('Could not delete that budget.') }
   }
 
-  const greeting = tr(new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening')
+  const greeting = tr(getTimeGreeting())
   const dateLabel = new Date().toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
   const overviewError = [error, habitError, goalError, financeError].filter(Boolean).join(' ')
   const overviewLoading = loading || habitLoading || goalLoading || financeLoading
@@ -1066,7 +1074,7 @@ function InsightsView({ tasks, habits, goals, transactions, budgets, weekStartsO
 }
 
 function OverviewView({ tasks, habits, goals, transactions, currency, loading, dataError, onRetry, onCreate, onToggle, onEdit, onDelete, onNavigate }: { tasks: Task[]; habits: Habit[]; goals: Goal[]; transactions: MoneyTransaction[]; currency: Preferences['currency']; loading: boolean; dataError: boolean; onRetry: () => void; onCreate: () => void; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void; onNavigate: (view: 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all') => void }) {
-  const greeting = tr(new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening')
+  const greeting = tr(getTimeGreeting())
   const dueToday = tasks.filter(task => !task.completed && isInTodayFocus(task))
   const completedToday = tasks.filter(task => task.completed_at && dateKey(new Date(task.completed_at)) === today()).length
   const habitDoneToday = habits.filter(habit => habit.check_ins.some(entry => entry.completed_on === today())).length
