@@ -86,6 +86,7 @@ function App() {
   const [draft, setDraft] = useState<Draft>(blank)
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const dialogTriggerRef = useRef<HTMLElement | null>(null)
   const mobileNavRef = useRef<HTMLElement>(null)
   const mobileMoreRef = useRef<HTMLElement>(null)
   const moreViews: Array<typeof view> = ['goals', 'finance', 'insights', 'settings', 'all']
@@ -278,11 +279,68 @@ function App() {
   }
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(true); setSearchIndex(0) }
-      if (event.key === 'Escape') { setShowForm(false); setSearchOpen(false); setMobileMoreOpen(false) }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (document.querySelector('.modal-backdrop .task-modal')) { return }
+        event.preventDefault(); setSearchOpen(true); setSearchIndex(0)
+      }
+      if (event.key === 'Escape') {
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')
+        const closeButton = dialog?.querySelector<HTMLButtonElement>('.close-button')
+        if (closeButton) { event.preventDefault(); closeButton.click() }
+        setShowForm(false); setSearchOpen(false); setMobileMoreOpen(false)
+      }
+      if (event.key === 'Tab') {
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')
+        if (!dialog) { return }
+        const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')).filter(element => element.getClientRects().length > 0)
+        if (focusable.length === 0) { event.preventDefault(); dialog.focus(); return }
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { event.preventDefault(); last.focus() }
+        else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus() }
+      }
     }
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+  useEffect(() => {
+    const dialogSelector = '.modal-backdrop .task-modal, .command-backdrop .command-palette'
+    let dialogWasOpen = false
+    const applyDialogSemantics = () => {
+      const dialogs = document.querySelectorAll<HTMLElement>(dialogSelector)
+      dialogs.forEach(dialog => {
+        dialog.setAttribute('role', 'dialog')
+        dialog.setAttribute('aria-modal', 'true')
+        const title = dialog.querySelector('h2')?.textContent?.trim()
+        dialog.setAttribute('aria-label', title || 'LUMA dialog')
+        if (!dialog.hasAttribute('tabindex')) { dialog.setAttribute('tabindex', '-1') }
+      })
+      const isOpen = dialogs.length > 0
+      if (!dialogWasOpen && isOpen) {
+        const initialFocus = dialogs[0].querySelector<HTMLElement>('[autofocus], input:not(:disabled), select:not(:disabled), button:not(:disabled)')
+        initialFocus?.focus()
+      }
+      if (dialogWasOpen && !isOpen) {
+        const trigger = dialogTriggerRef.current
+        if (trigger?.isConnected && trigger.getClientRects().length > 0) { trigger.focus() }
+        dialogTriggerRef.current = null
+      }
+      dialogWasOpen = isOpen
+    }
+    const rememberTrigger = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || event.target.closest(dialogSelector)) { return }
+      const trigger = event.target.closest<HTMLElement>('button, a[href]')
+      if (trigger) { dialogTriggerRef.current = trigger }
+    }
+    const rememberFocusedTrigger = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && !event.target.closest(dialogSelector)) { dialogTriggerRef.current = event.target }
+    }
+    const observer = new MutationObserver(applyDialogSemantics)
+    observer.observe(document.body, { childList: true, subtree: true })
+    document.addEventListener('click', rememberTrigger, true)
+    document.addEventListener('focusin', rememberFocusedTrigger, true)
+    applyDialogSemantics()
+    return () => { observer.disconnect(); document.removeEventListener('click', rememberTrigger, true); document.removeEventListener('focusin', rememberFocusedTrigger, true) }
   }, [])
   useEffect(() => {
     if (!mobileMoreOpen) { return }
