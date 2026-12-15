@@ -49,6 +49,7 @@ class TaskController extends Controller
             'due_date' => ['nullable', 'date'],
             'schedule_date' => ['nullable', 'date', 'required_with:schedule_time'],
             'schedule_time' => ['nullable', 'date_format:H:i'],
+            'reminder_at' => ['nullable', 'date'],
             'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:720'],
             'priority' => ['required', 'in:low,medium,high'],
             'completed' => ['sometimes', 'boolean'],

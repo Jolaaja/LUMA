@@ -14,6 +14,7 @@ class Task extends Model
         'due_date',
         'schedule_date',
         'schedule_time',
+        'reminder_at',
         'duration_minutes',
         'completed_at',
         'priority',
@@ -27,6 +28,7 @@ class Task extends Model
             'schedule_date' => 'date:Y-m-d',
             'duration_minutes' => 'integer',
             'completed_at' => 'datetime',
+            'reminder_at' => 'datetime',
             'completed' => 'boolean',
         ];
     }

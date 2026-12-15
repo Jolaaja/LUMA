@@ -16,11 +16,14 @@ Route::middleware('web')->prefix('auth')->group(function (): void {
     Route::get('csrf', fn (Request $request) => response()->json(['csrf_token' => $request->session()->token()]));
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::post('logout', [AuthController::class, 'logout'])->middleware('auth');
     Route::get('user', [AuthController::class, 'user'])->middleware('auth');
+    Route::post('email/verification-notification', [AuthController::class, 'resendVerification'])->middleware(['auth', 'throttle:5,1']);
 });
 
-Route::middleware(['web', 'auth'])->group(function (): void {
+Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::apiResource('tasks', TaskController::class)->except('show');
     Route::apiResource('habits', HabitController::class)->except('show');
     Route::post('habits/{habit}/check-ins', [HabitCheckInController::class, 'store']);

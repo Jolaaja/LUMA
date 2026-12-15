@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import './App.css'
 
-type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
-type Draft = { title: string; description: string; due_date: string; schedule_date: string; schedule_time: string; duration_minutes: number; priority: Task['priority'] }
+type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; reminder_at: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
+type Draft = { title: string; description: string; due_date: string; schedule_date: string; schedule_time: string; reminder_at: string; duration_minutes: number; priority: Task['priority'] }
 type HabitCheckIn = { id: number; completed_on: string }
 type Habit = { id: number; title: string; description: string | null; target_per_week: number; check_ins: HabitCheckIn[] }
 type HabitDraft = { title: string; description: string; target_per_week: number }
@@ -16,11 +16,16 @@ type Budget = { id: number; category: string; period: string; amount: string }
 type TransactionDraft = { type: MoneyTransaction['type']; amount: string; category: string; description: string; transaction_date: string }
 type BudgetDraft = { category: string; period: string; amount: string }
 type SearchResult = { title: string; detail: string; view: 'today' | 'all' | 'notes' | 'goals' | 'finance'; action?: 'task' }
-type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD'; locale: 'id-ID' | 'en-US' }
-type AuthUser = { id: number; name: string; email: string }
-const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR', locale: 'id-ID' }
+type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD'; locale: 'id-ID' | 'en-US' | 'es-ES'; language: 'en' | 'id' | 'es'; remindersEnabled: boolean }
+type AuthUser = { id: number; name: string; email: string; email_verified_at: string | null }
+const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR', locale: 'id-ID', language: 'en', remindersEnabled: false }
 function readPreferences(): Preferences { try { return { ...defaultPreferences, ...JSON.parse(localStorage.getItem('luma:preferences') || '{}') } } catch { return defaultPreferences } }
 const getLocale = () => readPreferences().locale
+const languageStrings: Record<'id' | 'es', Record<string, string>> = {
+  id: { Overview: 'Ringkasan', Today: 'Hari ini', Planner: 'Perencana', Habits: 'Kebiasaan', Notes: 'Catatan', Goals: 'Tujuan', Finance: 'Keuangan', Insights: 'Analitik', Settings: 'Pengaturan', 'All tasks': 'Semua tugas', More: 'Lainnya', 'Your workspace': 'Ruang kerja Anda', Appearance: 'Tampilan', 'Calendar rhythm': 'Kalender', Language: 'Bahasa', 'Interface language': 'Bahasa antarmuka', 'Regional format': 'Format regional', 'Currency display': 'Tampilan mata uang', 'Sign in': 'Masuk', 'Create account': 'Buat akun', 'Welcome back.': 'Selamat datang kembali.', 'Create your space.': 'Buat ruang Anda.', 'Email address': 'Alamat email', Password: 'Kata sandi', 'New password': 'Kata sandi baru', 'Find your way back.': 'Pulihkan akses akun.', 'Choose a new password.': 'Buat kata sandi baru.', 'Send reset link': 'Kirim tautan reset', 'Update password': 'Ubah kata sandi', 'MAKE THIS SPACE YOURS': 'ATUR RUANG KERJAMU', 'Settle into your own rhythm.': 'Atur ritmemu sendiri.', 'Preferences are saved in this browser.': 'Preferensi disimpan di browser ini.', 'Display name': 'Nama tampilan', 'Task reminders': 'Pengingat tugas', 'Turn reminders off': 'Matikan pengingat', 'Enable browser reminders': 'Aktifkan pengingat browser', 'Currency': 'Mata uang', 'Your data, in your hands': 'Datamu tetap dalam kendalimu', 'Export data as JSON': 'Ekspor data sebagai JSON' },
+  es: { Overview: 'Resumen', Today: 'Hoy', Planner: 'Planificador', Habits: 'Hábitos', Notes: 'Notas', Goals: 'Objetivos', Finance: 'Finanzas', Insights: 'Análisis', Settings: 'Ajustes', 'All tasks': 'Todas las tareas', More: 'Más', 'Your workspace': 'Tu espacio', Appearance: 'Apariencia', 'Calendar rhythm': 'Calendario', Language: 'Idioma', 'Interface language': 'Idioma de la interfaz', 'Regional format': 'Formato regional', 'Currency display': 'Moneda', 'Sign in': 'Iniciar sesión', 'Create account': 'Crear cuenta', 'Welcome back.': 'Qué bueno verte.', 'Create your space.': 'Crea tu espacio.', 'Email address': 'Correo electrónico', Password: 'Contraseña', 'New password': 'Nueva contraseña', 'Find your way back.': 'Recupera el acceso.', 'Choose a new password.': 'Elige una contraseña nueva.', 'Send reset link': 'Enviar enlace', 'Update password': 'Cambiar contraseña', 'MAKE THIS SPACE YOURS': 'PERSONALIZA TU ESPACIO', 'Settle into your own rhythm.': 'Encuentra tu propio ritmo.', 'Preferences are saved in this browser.': 'Las preferencias se guardan en este navegador.', 'Display name': 'Nombre visible', 'Task reminders': 'Recordatorios de tareas', 'Turn reminders off': 'Desactivar recordatorios', 'Enable browser reminders': 'Activar recordatorios', 'Currency': 'Moneda', 'Your data, in your hands': 'Tus datos, bajo tu control', 'Export data as JSON': 'Exportar datos como JSON' },
+}
+const tr = (label: string) => languageStrings[readPreferences().language as 'id' | 'es']?.[label] ?? label
 function getAutomaticTheme(): 'dark' | 'light' { const hour = new Date().getHours(); return hour >= 18 || hour < 6 ? 'dark' : 'light' }
 let csrfToken = ''
 async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -31,7 +36,7 @@ async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promi
   }
   return fetch(input, { ...init, headers, credentials: 'same-origin' })
 }
-const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', duration_minutes: 60, priority: 'medium' }
+const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', reminder_at: '', duration_minutes: 60, priority: 'medium' }
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const today = () => dateKey(new Date())
 const fromDateKey = (key: string) => new Date(`${key}T12:00:00`)
@@ -41,10 +46,12 @@ const weekDays = (key: string, startsOn: 0 | 1 = 1) => Array.from({ length: 7 },
 const longDate = (key: string) => fromDateKey(key).toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
 const dayNumber = (key: string) => fromDateKey(key).getDate()
 const fmt = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' }) : 'No date'
+const localDateTimeValue = (value: string | null) => { if (!value) { return '' } const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
 
 function App() {
-  const [authState, setAuthState] = useState<'checking' | 'guest' | 'authenticated'>('checking')
+  const [authState, setAuthState] = useState<'checking' | 'guest' | 'unverified' | 'authenticated'>('checking')
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [verificationEmail, setVerificationEmail] = useState('')
   const [authError, setAuthError] = useState('')
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
@@ -88,31 +95,46 @@ function App() {
       if (!response.ok) { throw new Error('Could not verify your session.') }
       const data: { user: AuthUser } = await response.json()
       setAuthUser(data.user)
+      setVerificationEmail(data.user.email)
       setShowOnboarding(!localStorage.getItem(`luma:onboarding:${data.user.id}`))
       setPreferences(current => ({ ...current, displayName: data.user.name }))
-      setAuthState('authenticated')
+      setAuthState(data.user.email_verified_at ? 'authenticated' : 'unverified')
     } catch {
       setAuthError('LUMA could not connect. Check that the server and database are running, then try again.')
       setAuthState('guest')
     }
   }
 
-  async function submitAuthentication(mode: 'login' | 'register', values: { name?: string; email: string; password: string; password_confirmation?: string }) {
+  async function submitAuthentication(mode: 'login' | 'register' | 'forgot' | 'reset', values: { name?: string; email: string; password?: string; password_confirmation?: string; token?: string }): Promise<boolean> {
     setAuthError('')
     try {
-      const response = await apiFetch(`/api/auth/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) })
+      const endpoint = mode === 'forgot' ? 'forgot-password' : mode === 'reset' ? 'reset-password' : mode
+      const response = await apiFetch(`/api/auth/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) })
       const data = await response.json()
       if (!response.ok) {
         const validationMessage = data.errors ? Object.values(data.errors).flat()[0] : null
         throw new Error(validationMessage || data.message || 'Could not sign in. Please try again.')
       }
+      if (mode === 'forgot' || mode === 'reset') { return true }
       setAuthUser(data.user)
+      setVerificationEmail(data.user.email)
       setShowOnboarding(!localStorage.getItem(`luma:onboarding:${data.user.id}`))
       setPreferences(current => ({ ...current, displayName: data.user.name }))
-      setAuthState('authenticated')
+      setAuthState(data.user.email_verified_at ? 'authenticated' : 'unverified')
+      return true
     } catch (reason) {
       setAuthError(reason instanceof Error ? reason.message : 'Could not sign in. Please try again.')
+      return false
     }
+  }
+
+  async function resendVerification(): Promise<boolean> {
+    setAuthError('')
+    try {
+      const response = await apiFetch('/api/auth/email/verification-notification', { method: 'POST' })
+      if (!response.ok) { throw new Error('Could not send the verification email. Please try again.') }
+      return true
+    } catch { setAuthError('Could not send the verification email. Please try again.'); return false }
   }
 
   async function signOut() {
@@ -143,8 +165,32 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme
+    document.documentElement.lang = preferences.language
     localStorage.setItem('luma:preferences', JSON.stringify(preferences))
   }, [preferences, resolvedTheme])
+
+  useEffect(() => {
+    if (!preferences.remindersEnabled || !authUser || typeof Notification === 'undefined' || Notification.permission !== 'granted') { return }
+    const storageKey = `luma:reminders:${authUser.id}`
+    const checkReminders = () => {
+      const now = Date.now()
+      let notified: string[] = []
+      try { notified = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { notified = [] }
+      const notifiedSet = new Set(notified)
+      tasks.forEach(task => {
+        const notificationKey = `${task.id}:${task.reminder_at}`
+        if (!task.completed && task.reminder_at && now >= new Date(task.reminder_at).getTime() && now - new Date(task.reminder_at).getTime() < 90_000 && !notifiedSet.has(notificationKey)) {
+          const notification = new Notification('LUMA reminder', { body: task.title, icon: '/app/favicon.svg' })
+          notification.onclick = () => { window.focus(); notification.close() }
+          notifiedSet.add(notificationKey)
+        }
+      })
+      localStorage.setItem(storageKey, JSON.stringify([...notifiedSet]))
+    }
+    checkReminders()
+    const interval = window.setInterval(checkReminders, 30_000)
+    return () => window.clearInterval(interval)
+  }, [preferences.remindersEnabled, authUser, tasks])
 
   async function loadTasks() {
     setLoading(true); setError('')
@@ -238,12 +284,12 @@ function App() {
   const completeCount = tasks.filter(task => task.completed && task.due_date === today()).length
 
   function startCreate(time = '') { const target = view === 'planner' ? selectedDate : today(); setEditing(null); setDraft({ ...blank, due_date: view === 'planner' ? target : today(), schedule_date: view === 'planner' ? target : '', schedule_time: time }); setShowForm(true) }
-  function startEdit(task: Task) { setEditing(task); setDraft({ title: task.title, description: task.description || '', due_date: task.due_date || '', schedule_date: task.schedule_date || '', schedule_time: task.schedule_time?.slice(0, 5) || '', duration_minutes: task.duration_minutes || 60, priority: task.priority }); setShowForm(true) }
+  function startEdit(task: Task) { setEditing(task); setDraft({ title: task.title, description: task.description || '', due_date: task.due_date || '', schedule_date: task.schedule_date || '', schedule_time: task.schedule_time?.slice(0, 5) || '', reminder_at: localDateTimeValue(task.reminder_at), duration_minutes: task.duration_minutes || 60, priority: task.priority }); setShowForm(true) }
   async function saveTask(event: FormEvent) {
     event.preventDefault(); if (!draft.title.trim()) return
     setSaving(true); setError('')
     try {
-      const response = await apiFetch(editing ? `/api/tasks/${editing.id}` : '/api/tasks', { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim(), due_date: draft.due_date || null }) })
+      const response = await apiFetch(editing ? `/api/tasks/${editing.id}` : '/api/tasks', { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...draft, title: draft.title.trim(), due_date: draft.due_date || null, reminder_at: draft.reminder_at ? new Date(draft.reminder_at).toISOString() : null }) })
       if (!response.ok) throw new Error('Unable to save task.')
       const saved: Task = await response.json()
       setTasks(current => editing ? current.map(task => task.id === saved.id ? saved : task) : [saved, ...current])
@@ -391,7 +437,7 @@ function App() {
   const dateLabel = new Date().toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
 
   if (authState !== 'authenticated') {
-    return <AuthPage checking={authState === 'checking'} error={authError} onSubmit={submitAuthentication} />
+    return <AuthPage checking={authState === 'checking'} unverified={authState === 'unverified'} email={verificationEmail} error={authError} onSubmit={submitAuthentication} onResend={resendVerification} onSignOut={() => void signOut()} />
   }
 
   return <div className={`shell ${resolvedTheme === 'light' ? 'theme-light' : ''}`}>
@@ -399,17 +445,17 @@ function App() {
       <a className="brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav">
-        <button className={`nav-item ${view === 'overview' ? 'active' : ''}`} onClick={() => setView('overview')}><span className="nav-icon">⌂</span>Overview</button>
-        <button className={`nav-item ${view === 'today' ? 'active' : ''}`} onClick={() => setView('today')}><span className="nav-icon">◷</span>Today<span className="nav-count">{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length}</span></button>
-        <button className={`nav-item ${view === 'planner' ? 'active' : ''}`} onClick={() => setView('planner')}><span className="nav-icon">▦</span>Planner</button>
-        <button className={`nav-item ${view === 'habits' ? 'active' : ''}`} onClick={() => setView('habits')}><span className="nav-icon">✳</span>Habits</button>
-        <button className={`nav-item ${view === 'notes' ? 'active' : ''}`} onClick={() => setView('notes')}><span className="nav-icon">▤</span>Notes</button>
-        <button className={`nav-item ${view === 'goals' ? 'active' : ''}`} onClick={() => setView('goals')}><span className="nav-icon">↗</span>Goals</button>
-        <button className={`nav-item ${view === 'finance' ? 'active' : ''}`} onClick={() => setView('finance')}><span className="nav-icon">Rp</span>Finance</button>
-        <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>Insights</button>
-        <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>Settings</button>
-        <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>All tasks</button>
-        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen}><span className="nav-icon">···</span>More</button>
+        <button className={`nav-item ${view === 'overview' ? 'active' : ''}`} onClick={() => setView('overview')}><span className="nav-icon">⌂</span>{tr('Overview')}</button>
+        <button className={`nav-item ${view === 'today' ? 'active' : ''}`} onClick={() => setView('today')}><span className="nav-icon">◷</span>{tr('Today')}<span className="nav-count">{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length}</span></button>
+        <button className={`nav-item ${view === 'planner' ? 'active' : ''}`} onClick={() => setView('planner')}><span className="nav-icon">▦</span>{tr('Planner')}</button>
+        <button className={`nav-item ${view === 'habits' ? 'active' : ''}`} onClick={() => setView('habits')}><span className="nav-icon">✳</span>{tr('Habits')}</button>
+        <button className={`nav-item ${view === 'notes' ? 'active' : ''}`} onClick={() => setView('notes')}><span className="nav-icon">▤</span>{tr('Notes')}</button>
+        <button className={`nav-item ${view === 'goals' ? 'active' : ''}`} onClick={() => setView('goals')}><span className="nav-icon">↗</span>{tr('Goals')}</button>
+        <button className={`nav-item ${view === 'finance' ? 'active' : ''}`} onClick={() => setView('finance')}><span className="nav-icon">Rp</span>{tr('Finance')}</button>
+        <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>{tr('Insights')}</button>
+        <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>{tr('Settings')}</button>
+        <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>{tr('All tasks')}</button>
+        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen}><span className="nav-icon">···</span>{tr('More')}</button>
       </nav>
       {mobileMoreOpen && <div className="mobile-more-menu" role="menu" aria-label="More sections">
         <button role="menuitem" onClick={() => { setView('goals'); setMobileMoreOpen(false) }}><span>↗</span>Goals</button>
@@ -440,7 +486,7 @@ function App() {
         </>}
       </div>
     </main>
-    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><div className="field-row schedule-row"><label className="field-label">Schedule date<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">Start time<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">Duration<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>1.5 hours</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
+    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><label className="field-label">Reminder (optional)<input type="datetime-local" value={draft.reminder_at} onChange={e => setDraft({ ...draft, reminder_at: e.target.value })}/><small>Alerts appear while LUMA is open.</small></label><div className="field-row schedule-row"><label className="field-label">Schedule date<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">Start time<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">Duration<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>1.5 hours</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
         {searchOpen && <div className="command-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}><section className="command-palette"><div className="command-search"><span>⌕</span><input autoFocus value={query} onChange={event => { setQuery(event.target.value); setSearchIndex(0) }} placeholder="Search tasks, notes, goals, transactions…"/><kbd>ESC</kbd></div><div className="command-results">{searchResults.length ? searchResults.map((result, index) => <button className={`command-result ${searchIndex === index ? 'active' : ''}`} key={`${result.view}-${result.title}-${index}`} onMouseEnter={() => setSearchIndex(index)} onClick={() => selectSearchResult(result)}><span className="command-result-icon">{result.action ? '＋' : result.view === 'today' || result.view === 'all' ? '☷' : result.view === 'notes' ? '▤' : result.view === 'goals' ? '↗' : 'Rp'}</span><span><strong>{result.title}</strong><small>{result.detail}</small></span><span className="command-enter">↵</span></button>) : <div className="command-empty">No matching items yet.</div>}</div><div className="command-footer"><span>↑↓ Navigate</span><span>↵ Open</span><span>Esc Close</span></div></section></div>}
   </div>
 }
@@ -452,20 +498,34 @@ function OnboardingCard({ onNavigate, onDismiss }: { onNavigate: (view: 'today' 
   </section>
 }
 
-function AuthPage({ checking, error, onSubmit }: { checking: boolean; error: string; onSubmit: (mode: 'login' | 'register', values: { name?: string; email: string; password: string; password_confirmation?: string }) => Promise<void> }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+function AuthPage({ checking, unverified, email, error, onSubmit, onResend, onSignOut }: { checking: boolean; unverified: boolean; email: string; error: string; onSubmit: (mode: 'login' | 'register' | 'forgot' | 'reset', values: { name?: string; email: string; password?: string; password_confirmation?: string; token?: string }) => Promise<boolean>; onResend: () => Promise<boolean>; onSignOut: () => void }) {
+  const resetToken = decodeURIComponent(window.location.pathname.match(/\/reset-password\/([^/]+)/)?.[1] || '')
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() => resetToken ? 'reset' : 'login')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [emailAddress, setEmailAddress] = useState(new URLSearchParams(window.location.search).get('email') || email)
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [success, setSuccess] = useState('')
+  const [resending, setResending] = useState(false)
+
+  if (unverified) {
+    return <main className="auth-screen"><section className="auth-card verification-card"><div className="auth-story"><a className="auth-brand" href="/"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a><div className="auth-story-copy"><span className="eyebrow">ONE LAST STEP</span><h1>Make it <em>official.</em></h1><p>Verify your email so your LUMA workspace stays yours.</p></div></div><div className="auth-form-wrap"><div className="auth-form-heading"><span className="eyebrow">CHECK YOUR INBOX</span><h2>Verify your email.</h2><p>We sent a secure link to <strong>{email}</strong>. Open it in this browser to unlock your private workspace.</p></div>{error && <p className="auth-error" role="alert">{error}</p>}<button className="auth-submit" disabled={resending} onClick={async () => { setResending(true); const sent = await onResend(); setSuccess(sent ? 'A fresh verification link is on its way.' : ''); setResending(false) }}>{resending ? 'Sending…' : 'Resend verification email'}<span>→</span></button>{success && <p className="auth-success" role="status">{success}</p>}<button className="auth-text-button" onClick={onSignOut}>Sign out and use another account</button><div className="auth-footnote"><span className="auth-lock">⌑</span><span>Keep this page open, then return after verifying.</span></div></div></section></main>
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSubmitting(true)
-    await onSubmit(mode, { name, email, password, ...(mode === 'register' ? { password_confirmation: passwordConfirmation } : {}) })
+    const values = { name, email: emailAddress, ...(mode === 'forgot' ? {} : { password }), ...(mode === 'register' || mode === 'reset' ? { password_confirmation: passwordConfirmation } : {}), ...(mode === 'reset' ? { token: resetToken } : {}) }
+    const succeeded = await onSubmit(mode, values)
+    if (succeeded && mode === 'forgot') { setSuccess('If an account matches, a reset link will be sent shortly.') }
+    if (succeeded && mode === 'reset') { setSuccess('Your password has been updated. You can sign in now.'); setMode('login'); window.history.replaceState({}, '', '/') }
     setSubmitting(false)
   }
+
+  const isPasswordMode = mode === 'login' || mode === 'register' || mode === 'reset'
+  const heading = mode === 'login' ? 'Welcome back.' : mode === 'register' ? 'Create your space.' : mode === 'forgot' ? 'Find your way back.' : 'Choose a new password.'
+  const submitLabel = mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Send reset link' : 'Update password'
 
   return <main className="auth-screen">
     <section className="auth-card">
@@ -476,16 +536,17 @@ function AuthPage({ checking, error, onSubmit }: { checking: boolean; error: str
         <div className="auth-privacy"><span>✦</span> Your personal space, made yours.</div>
       </div>
       <div className="auth-form-wrap">
-        <div className="auth-form-heading"><span className="eyebrow">{mode === 'login' ? 'YOUR SPACE IS READY' : 'START WITH A CLEARER DAY'}</span><h2>{checking ? 'Just a moment.' : mode === 'login' ? 'Welcome back.' : 'Create your space.'}</h2><p>{checking ? 'Opening your private workspace…' : mode === 'login' ? 'Sign in to pick up where you left off.' : 'A few details and your personal workspace is ready.'}</p></div>
+        <div className="auth-form-heading"><span className="eyebrow">{mode === 'login' ? 'YOUR SPACE IS READY' : mode === 'register' ? 'START WITH A CLEARER DAY' : 'ACCOUNT ACCESS'}</span><h2>{checking ? 'Just a moment.' : tr(heading)}</h2><p>{checking ? 'Opening your private workspace…' : mode === 'login' ? 'Sign in to pick up where you left off.' : mode === 'register' ? 'A few details and your personal workspace is ready.' : mode === 'forgot' ? 'We’ll send a secure password reset link if the address is registered.' : 'Use at least 10 characters for your new password.'}</p></div>
         {checking ? <div className="auth-loading"><span className="loader"/></div> : <form className="auth-form" onSubmit={handleSubmit}>
           {mode === 'register' && <label className="auth-field">Your name<input autoComplete="name" maxLength={60} required value={name} onChange={event => setName(event.target.value)} placeholder="How should we call you?"/></label>}
-          <label className="auth-field">Email address<input autoComplete="email" type="email" maxLength={255} required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/></label>
-          <label className="auth-field">Password<input autoComplete={mode === 'login' ? 'current-password' : 'new-password'} type="password" minLength={mode === 'register' ? 10 : undefined} required value={password} onChange={event => setPassword(event.target.value)} placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'}/></label>
-          {mode === 'register' && <label className="auth-field">Confirm password<input autoComplete="new-password" type="password" minLength={10} required value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} placeholder="Enter your password again"/></label>}
+          <label className="auth-field">{tr('Email address')}<input autoComplete="email" type="email" maxLength={255} required value={emailAddress} onChange={event => setEmailAddress(event.target.value)} placeholder="you@example.com"/></label>
+          {isPasswordMode && <label className="auth-field">{tr(mode === 'reset' ? 'New password' : 'Password')}<input autoComplete={mode === 'login' ? 'current-password' : 'new-password'} type="password" minLength={mode === 'register' || mode === 'reset' ? 10 : undefined} required value={password} onChange={event => setPassword(event.target.value)} placeholder={mode === 'register' || mode === 'reset' ? 'At least 10 characters' : 'Your password'}/></label>}
+          {(mode === 'register' || mode === 'reset') && <label className="auth-field">Confirm password<input autoComplete="new-password" type="password" minLength={10} required value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} placeholder="Enter your password again"/></label>}
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <button className="auth-submit" disabled={submitting}>{submitting ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}<span>→</span></button>
+          {success && <p className="auth-success" role="status">{success}</p>}
+          <button className="auth-submit" disabled={submitting}>{submitting ? 'Please wait…' : tr(submitLabel)}<span>→</span></button>
         </form>}
-        {!checking && <div className="auth-switch">{mode === 'login' ? 'New to LUMA?' : 'Already have an account?'} <button onClick={() => { setMode(current => current === 'login' ? 'register' : 'login') }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></div>}
+        {!checking && <div className="auth-switch">{mode === 'login' ? <><button onClick={() => { setMode('forgot'); setSuccess(''); }}>Forgot password?</button><br/>New to LUMA? <button onClick={() => { setMode('register'); setSuccess(''); }}>Create an account</button></> : mode === 'register' ? <>Already have an account? <button onClick={() => { setMode('login'); setSuccess(''); }}>Sign in</button></> : <button onClick={() => { setMode('login'); setSuccess(''); }}>Back to sign in</button>}</div>}
         <div className="auth-footnote"><span className="auth-lock">⌑</span><span>Your workspace is private and only accessible after you sign in.</span></div>
       </div>
     </section>
@@ -712,13 +773,15 @@ function SettingsView({ preferences, onChange, data }: { preferences: Preference
     URL.revokeObjectURL(url)
   }
   return <>
-    <section className="settings-heading"><div><div className="eyebrow">MAKE THIS SPACE YOURS</div><h1>Settle into <span>your own rhythm.</span></h1><p>Preferences are saved in this browser.</p></div></section>
-    <section className="settings-layout"><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>Your workspace</strong><small>A name for this personal space.</small></div></div><label className="settings-field">Display name<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
-      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>Appearance</strong><small>Choose a fixed theme or switch automatically at night.</small></div></div><label className="settings-field">Theme<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Auto · dark from 6 PM to 6 AM</option></select></label></article>
-      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>Calendar rhythm</strong><small>Choose which day begins your week.</small></div></div><label className="settings-field">Week starts on<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>Monday</option><option value={0}>Sunday</option></select></label></article>
-      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◎</span><div><strong>Regional format</strong><small>Set how dates and times are displayed.</small></div></div><label className="settings-field">Format<select value={preferences.locale} onChange={event => onChange({ ...preferences, locale: event.target.value as Preferences['locale'] })}><option value="id-ID">Indonesia (DD/MM/YYYY)</option><option value="en-US">United States (MM/DD/YYYY)</option></select></label></article>
-      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>Currency display</strong><small>Set how finance amounts are shown.</small></div></div><label className="settings-field">Currency<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">Indonesian Rupiah (IDR)</option><option value="USD">US Dollar (USD)</option></select></label><p className="settings-hint">Changing this label does not convert stored amounts.</p></article>
-      <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>Your data, in your hands</strong><small>Download the records currently in your LUMA database.</small></div></div><button className="secondary-button" onClick={exportData}>Export data as JSON</button></article>
+    <section className="settings-heading"><div><div className="eyebrow">{tr('MAKE THIS SPACE YOURS')}</div><h1>{tr('Settle into your own rhythm.')}</h1><p>{tr('Preferences are saved in this browser.')}</p></div></section>
+    <section className="settings-layout"><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>{tr('Your workspace')}</strong><small>A name for this personal space.</small></div></div><label className="settings-field">{tr('Display name')}<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>{tr('Appearance')}</strong><small>Choose a fixed theme or switch automatically at night.</small></div></div><label className="settings-field">Theme<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Auto · dark from 6 PM to 6 AM</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>{tr('Calendar rhythm')}</strong><small>Choose which day begins your week.</small></div></div><label className="settings-field">Week starts on<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>Monday</option><option value={0}>Sunday</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">文</span><div><strong>{tr('Language')}</strong><small>Choose the language used across LUMA.</small></div></div><label className="settings-field">{tr('Interface language')}<select value={preferences.language} onChange={event => onChange({ ...preferences, language: event.target.value as Preferences['language'], locale: event.target.value === 'id' ? 'id-ID' : event.target.value === 'es' ? 'es-ES' : 'en-US' })}><option value="en">English</option><option value="id">Bahasa Indonesia</option><option value="es">Español</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◎</span><div><strong>{tr('Regional format')}</strong><small>Set how dates and times are displayed.</small></div></div><label className="settings-field">Format<select value={preferences.locale} onChange={event => onChange({ ...preferences, locale: event.target.value as Preferences['locale'] })}><option value="id-ID">Indonesia (DD/MM/YYYY)</option><option value="en-US">United States (MM/DD/YYYY)</option><option value="es-ES">Spain (DD/MM/YYYY)</option></select></label></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◷</span><div><strong>{tr('Task reminders')}</strong><small>Receive browser alerts for task reminders while LUMA is open.</small></div></div><button className="secondary-button" disabled={typeof Notification === 'undefined' || (!preferences.remindersEnabled && Notification.permission === 'denied')} onClick={async () => { if (preferences.remindersEnabled) { onChange({ ...preferences, remindersEnabled: false }); return } if (typeof Notification !== 'undefined' && await Notification.requestPermission() === 'granted') { onChange({ ...preferences, remindersEnabled: true }) } }}>{preferences.remindersEnabled ? tr('Turn reminders off') : tr('Enable browser reminders')}</button>{typeof Notification !== 'undefined' && Notification.permission === 'denied' && <p className="settings-hint">Allow notifications for this site in your browser settings first.</p>}</article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>{tr('Currency display')}</strong><small>Set how finance amounts are shown.</small></div></div><label className="settings-field">{tr('Currency')}<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">Indonesian Rupiah (IDR)</option><option value="USD">US Dollar (USD)</option></select></label><p className="settings-hint">Changing this label does not convert stored amounts.</p></article>
+      <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>{tr('Your data, in your hands')}</strong><small>Download the records currently in your LUMA database.</small></div></div><button className="secondary-button" onClick={exportData}>{tr('Export data as JSON')}</button></article>
     </section>
     <div className="settings-shortcuts"><span>QUICK KEYS</span><div><kbd>Ctrl / ⌘ K</kbd> Search everything</div><div><kbd>Esc</kbd> Close a dialog</div></div>
     <div className="bottom-note"><span>✦</span> These choices stay on this device.</div>

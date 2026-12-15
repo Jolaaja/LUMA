@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +30,7 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
+        $user->sendEmailVerificationNotification();
         Auth::login($user);
         $request->session()->regenerate();
 
@@ -60,6 +63,54 @@ class AuthController extends Controller
     public function user(Request $request): JsonResponse
     {
         return response()->json(['user' => $request->user()]);
+    }
+
+    public function resendVerification(Request $request): JsonResponse
+    {
+        if ($request->user()->hasVerifiedEmail()) {
+            return response()->json(['message' => 'Your email is already verified.']);
+        }
+
+        $request->user()->sendEmailVerificationNotification();
+
+        return response()->json(['message' => 'A verification link has been sent.']);
+    }
+
+    public function sendPasswordResetLink(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['email' => ['required', 'email:rfc', 'max:255']]);
+        $status = PasswordBroker::sendResetLink(['email' => Str::lower(trim($validated['email']))]);
+
+        if (! in_array($status, [PasswordBroker::RESET_LINK_SENT, PasswordBroker::PASSWORD_USER_NOT_FOUND], true)) {
+            throw ValidationException::withMessages(['email' => ['Could not send the password reset link. Please try again.']]);
+        }
+
+        return response()->json(['message' => 'If an account matches, a reset link will be sent shortly.']);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email:rfc', 'max:255'],
+            'password' => ['required', 'confirmed', Password::min(10)],
+        ]);
+
+        $status = PasswordBroker::reset([
+            'email' => Str::lower(trim($validated['email'])),
+            'password' => $validated['password'],
+            'password_confirmation' => $request->input('password_confirmation'),
+            'token' => $validated['token'],
+        ], function (User $user) use ($validated): void {
+            $user->forceFill(['password' => Hash::make($validated['password']), 'remember_token' => Str::random(60)])->save();
+            event(new PasswordReset($user));
+        });
+
+        if ($status !== PasswordBroker::PASSWORD_RESET) {
+            throw ValidationException::withMessages(['email' => [__($status)]]);
+        }
+
+        return response()->json(['message' => __($status)]);
     }
 
     public function logout(Request $request): JsonResponse
