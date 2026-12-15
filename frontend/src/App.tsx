@@ -91,6 +91,18 @@ function App() {
   const mobileMoreRef = useRef<HTMLElement>(null)
   const moreViews: Array<typeof view> = ['goals', 'finance', 'insights', 'settings', 'all']
   const moreViewActive = moreViews.includes(view)
+  const primaryNavigation = [
+    { view: 'overview', label: tr('Overview'), icon: '⌂' },
+    { view: 'today', label: tr('Today'), icon: '◷' },
+    { view: 'planner', label: tr('Planner'), icon: '▦' },
+    { view: 'habits', label: tr('Habits'), icon: '✳' },
+    { view: 'notes', label: tr('Notes'), icon: '▤' },
+    { view: 'goals', label: tr('Goals'), icon: '↗' },
+    { view: 'finance', label: tr('Finance'), icon: 'Rp' },
+    { view: 'insights', label: tr('Insights'), icon: '▥' },
+    { view: 'settings', label: tr('Settings'), icon: '⚙' },
+    { view: 'all', label: tr('All tasks'), icon: '☷' },
+  ] as const
 
   function announceSuccess(message: string) {
     toastSequence.current += 1
@@ -554,17 +566,8 @@ function App() {
       <a className="brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
       <div className="workspace-label">WORKSPACE</div>
       <nav ref={mobileNavRef} className="nav" aria-label="Primary navigation">
-        <button className={`nav-item ${view === 'overview' ? 'active' : ''}`} onClick={() => setView('overview')}><span className="nav-icon">⌂</span>{tr('Overview')}</button>
-        <button className={`nav-item ${view === 'today' ? 'active' : ''}`} onClick={() => setView('today')}><span className="nav-icon">◷</span>{tr('Today')}<span className="nav-count">{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length}</span></button>
-        <button className={`nav-item ${view === 'planner' ? 'active' : ''}`} onClick={() => setView('planner')}><span className="nav-icon">▦</span>{tr('Planner')}</button>
-        <button className={`nav-item ${view === 'habits' ? 'active' : ''}`} onClick={() => setView('habits')}><span className="nav-icon">✳</span>{tr('Habits')}</button>
-        <button className={`nav-item ${view === 'notes' ? 'active' : ''}`} onClick={() => setView('notes')}><span className="nav-icon">▤</span>{tr('Notes')}</button>
-        <button className={`nav-item ${view === 'goals' ? 'active' : ''}`} onClick={() => setView('goals')}><span className="nav-icon">↗</span>{tr('Goals')}</button>
-        <button className={`nav-item ${view === 'finance' ? 'active' : ''}`} onClick={() => setView('finance')}><span className="nav-icon">Rp</span>{tr('Finance')}</button>
-        <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>{tr('Insights')}</button>
-        <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>{tr('Settings')}</button>
-        <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>{tr('All tasks')}</button>
-        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen || moreViewActive ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen} aria-controls="mobile-more-menu"><span className="nav-icon">···</span>{tr('More')}</button>
+        {primaryNavigation.map(item => <button key={item.view} className={`nav-item ${view === item.view ? 'active' : ''}`} aria-current={view === item.view ? 'page' : undefined} onClick={() => setView(item.view)}><span className="nav-icon">{item.icon}</span>{item.label}{item.view === 'today' && <span className="nav-count">{tasks.filter(task => !task.completed && (!task.due_date || task.due_date <= today())).length}</span>}</button>)}
+        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen || moreViewActive ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen} aria-controls="mobile-more-menu" aria-current={moreViewActive ? 'page' : undefined}><span className="nav-icon">···</span>{tr('More')}</button>
       </nav>
       {mobileMoreOpen && <nav ref={mobileMoreRef} id="mobile-more-menu" className="mobile-more-menu" aria-label="More navigation">
         <button aria-current={view === 'goals' ? 'page' : undefined} onClick={() => setView('goals')}><span>↗</span>Goals</button>
