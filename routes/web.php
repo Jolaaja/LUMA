@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\LegalPageController;
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Auth;
@@ -41,3 +42,6 @@ Route::get('/email/verify/{id}/{hash}', function (string $id, string $hash) {
 
     return redirect('/?verified=1&email='.urlencode($user->getEmailForVerification()));
 })->middleware('throttle:6,1')->name('verification.verify');
+
+Route::get('/privacy', LegalPageController::class)->defaults('page', 'privacy')->name('legal.privacy');
+Route::get('/terms', LegalPageController::class)->defaults('page', 'terms')->name('legal.terms');

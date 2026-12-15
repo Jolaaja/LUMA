@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import './App.css'
 
 type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; reminder_at: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
@@ -82,7 +82,7 @@ const tr = (label: string) => {
   const language = readPreferences().language
   return greetingStrings[language]?.[label] ?? languageStrings[language]?.[label] ?? featureStrings[language]?.[label] ?? settingsStrings[language]?.[label] ?? overviewStrings[language]?.[label] ?? additionalStrings[language]?.[label] ?? label
 }
-const getTimeGreeting = (hour = new Date().getHours()) =>
+const getTimeGreeting = (hour: number) =>
   hour < 5 || hour >= 21 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 function getAutomaticTheme(): 'dark' | 'light' { const hour = new Date().getHours(); return hour >= 18 || hour < 6 ? 'dark' : 'light' }
 let csrfToken = ''
@@ -95,6 +95,7 @@ async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promi
   return fetch(input, { ...init, headers, credentials: 'same-origin' })
 }
 const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', reminder_at: '', duration_minutes: 60, priority: 'medium' }
+const initialClientTime = new Date()
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const today = () => dateKey(new Date())
 const isInTodayFocus = (task: Task, todayKey = today()) =>
@@ -118,6 +119,7 @@ function decodeVapidKey(value: string): Uint8Array<ArrayBuffer> {
 }
 
 function App() {
+  const [currentTime, setCurrentTime] = useState(initialClientTime)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [appInstalled, setAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone)))
   const [authState, setAuthState] = useState<'checking' | 'guest' | 'unverified' | 'authenticated'>('checking')
@@ -170,7 +172,7 @@ function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [searchIndex, setSearchIndex] = useState(0)
-  const [view, setView] = useState<'overview' | 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all'>('overview')
+  const [view, setViewState] = useState<'overview' | 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all'>('overview')
   const [selectedDate, setSelectedDate] = useState(today)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Task | null>(null)
@@ -182,6 +184,7 @@ function App() {
   const mobileMoreRef = useRef<HTMLElement>(null)
   const moreViews: Array<typeof view> = ['goals', 'finance', 'insights', 'settings', 'all']
   const moreViewActive = moreViews.includes(view)
+  function setView(nextView: typeof view) { setViewState(nextView); setMobileMoreOpen(false) }
   const primaryNavigation = [
     { view: 'overview', label: tr('Overview'), icon: '⌂' },
     { view: 'today', label: tr('Today'), icon: '◷' },
@@ -268,6 +271,7 @@ function App() {
     try { await apiFetch('/api/auth/logout', { method: 'POST' }) } catch { /* Clear local state even if the connection drops. */ }
     csrfToken = ''
     setAuthUser(null)
+    setPushEnabled(false)
     setShowOnboarding(false)
     setAuthState('checking')
     setTasks([]); setHabits([]); setNotes([]); setGoals([]); setTransactions([]); setBudgets([])
@@ -275,10 +279,17 @@ function App() {
   }
 
   useEffect(() => { void initializeAuthentication() }, [])
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const now = new Date()
+      setCurrentTime(now)
+      setAutomaticTheme(now.getHours() >= 18 || now.getHours() < 6 ? 'dark' : 'light')
+    }, 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
-    if (authState !== 'authenticated' || !authUser || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-      setPushEnabled(false)
+    if (authState !== 'authenticated' || !authUser?.id || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       return
     }
 
@@ -286,7 +297,6 @@ function App() {
     void navigator.serviceWorker.ready.then(async registration => {
       const subscription = await registration.pushManager.getSubscription()
       if (!subscription || cancelled) {
-        setPushEnabled(false)
         return
       }
 
@@ -475,11 +485,12 @@ function App() {
     if (term) results.splice(0, results.length, ...results.filter(result => result.action || `${result.title} ${result.detail}`.toLowerCase().includes(term)))
     return results.slice(0, 12)
   }, [query, tasks, notes, goals, transactions, preferences.currency])
-  function selectSearchResult(result: SearchResult) {
+  const startCreate = useCallback((time = '') => { const target = view === 'planner' ? selectedDate : today(); setEditing(null); setDraft({ ...blank, due_date: view === 'planner' ? target : today(), schedule_date: view === 'planner' ? target : '', schedule_time: time }); setShowForm(true) }, [view, selectedDate])
+  const selectSearchResult = useCallback((result: SearchResult) => {
     setSearchOpen(false)
     if (result.action === 'task') { setView('today'); startCreate(); return }
     setView(result.view)
-  }
+  }, [startCreate])
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -555,7 +566,6 @@ function App() {
     document.addEventListener('pointerdown', closeOnOutsidePointer)
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointer)
   }, [mobileMoreOpen])
-  useEffect(() => { setMobileMoreOpen(false) }, [view])
   useEffect(() => {
     const closeOnDesktop = () => { if (window.innerWidth > 760) { setMobileMoreOpen(false) } }
     window.addEventListener('resize', closeOnDesktop)
@@ -570,7 +580,7 @@ function App() {
     }
     window.addEventListener('keydown', handleNavigation)
     return () => window.removeEventListener('keydown', handleNavigation)
-  }, [searchOpen, searchResults, searchIndex])
+  }, [searchOpen, searchResults, searchIndex, selectSearchResult])
 
   const visible = useMemo(() => tasks.filter(task => {
     const matchesView = view !== 'today' || isInTodayFocus(task)
@@ -580,7 +590,6 @@ function App() {
   const doneTasks = visible.filter(task => task.completed)
   const completeCount = tasks.filter(task => task.completed && task.due_date === today()).length
 
-  function startCreate(time = '') { const target = view === 'planner' ? selectedDate : today(); setEditing(null); setDraft({ ...blank, due_date: view === 'planner' ? target : today(), schedule_date: view === 'planner' ? target : '', schedule_time: time }); setShowForm(true) }
   function startEdit(task: Task) { setEditing(task); setDraft({ title: task.title, description: task.description || '', due_date: task.due_date || '', schedule_date: task.schedule_date || '', schedule_time: task.schedule_time?.slice(0, 5) || '', reminder_at: localDateTimeValue(task.reminder_at), duration_minutes: task.duration_minutes || 60, priority: task.priority }); setShowForm(true) }
   async function saveTask(event: FormEvent) {
     event.preventDefault(); if (!draft.title.trim()) return
@@ -743,8 +752,8 @@ function App() {
     catch { setFinanceError('Could not delete that budget.') }
   }
 
-  const greeting = tr(getTimeGreeting())
-  const dateLabel = new Date().toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
+  const greeting = tr(getTimeGreeting(currentTime.getHours()))
+  const dateLabel = currentTime.toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
   const overviewError = [error, habitError, goalError, financeError].filter(Boolean).join(' ')
   const overviewLoading = loading || habitLoading || goalLoading || financeLoading
 
@@ -776,7 +785,7 @@ function App() {
         {error && view !== 'overview' && view !== 'planner' && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
         {view === 'overview' && overviewError && <div className="error-banner" role="alert"><span>{overviewError}</span><button onClick={() => void retryOverview()}>Retry</button></div>}
         {view === 'overview' && showOnboarding && authUser && <OnboardingCard tasks={tasks} habits={habits} goals={goals} onCreateTask={startCreate} onNavigate={setView} onDismiss={() => { localStorage.setItem(`luma:onboarding:${authUser.id}`, 'done'); setShowOnboarding(false) }} />}
-        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} pushEnabled={pushEnabled} pushBusy={pushBusy} pushMessage={pushMessage} pushError={pushError} onEnablePush={() => void enablePushReminders()} onDisablePush={() => void disablePushReminders()} onTestPush={() => void sendPushTest()} /> : <>
+        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} greeting={greeting} dateLabel={dateLabel} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} pushEnabled={pushEnabled} pushBusy={pushBusy} pushMessage={pushMessage} pushError={pushError} onEnablePush={() => void enablePushReminders()} onDisablePush={() => void disablePushReminders()} onTestPush={() => void sendPushTest()} /> : <>
         <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>{tr('let’s make today count.')}</span></h1><p>{tr('A little clarity goes a long way.')}</p></div><button className="primary-button" onClick={() => startCreate()}><span>＋</span> {tr('New task')}</button></section>
         <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
         <section className="task-section"><div className="section-heading"><div><h2>{view === 'today' ? 'Today’s focus' : 'All tasks'} <span className="count-pill">{openTasks.length}</span></h2><p>{view === 'today' ? 'The important things, in one place.' : 'Everything you’re keeping track of.'}</p></div><button className="text-button" onClick={() => startCreate()}>＋ Add task</button></div>
@@ -873,7 +882,7 @@ function AuthPage({ checking, unverified, email, mailDebug, verificationUrl, err
         </form>}
         {!checking && <div className="auth-switch">{mode === 'login' ? <><button onClick={() => { setMode('forgot'); setSuccess(''); }}>Forgot password?</button><br/>New to LUMA? <button onClick={() => { setMode('register'); setSuccess(''); }}>Create an account</button></> : mode === 'register' ? <>Already have an account? <button onClick={() => { setMode('login'); setSuccess(''); }}>Sign in</button></> : <button onClick={() => { setMode('login'); setSuccess(''); }}>Back to sign in</button>}</div>}
         {!checking && <InstallAppCard canInstall={canInstall} appInstalled={appInstalled} onInstall={onInstall}/>}
-        <div className="auth-footnote"><span className="auth-lock">⌑</span><span>Your workspace is private and only accessible after you sign in.</span></div>
+        <div className="auth-footnote"><span className="auth-lock">⌑</span><span>Your workspace is private and only accessible after you sign in. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span></div>
       </div>
     </section>
   </main>
@@ -1073,8 +1082,7 @@ function InsightsView({ tasks, habits, goals, transactions, budgets, weekStartsO
   </>
 }
 
-function OverviewView({ tasks, habits, goals, transactions, currency, loading, dataError, onRetry, onCreate, onToggle, onEdit, onDelete, onNavigate }: { tasks: Task[]; habits: Habit[]; goals: Goal[]; transactions: MoneyTransaction[]; currency: Preferences['currency']; loading: boolean; dataError: boolean; onRetry: () => void; onCreate: () => void; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void; onNavigate: (view: 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all') => void }) {
-  const greeting = tr(getTimeGreeting())
+function OverviewView({ tasks, habits, goals, transactions, currency, greeting, dateLabel, loading, dataError, onRetry, onCreate, onToggle, onEdit, onDelete, onNavigate }: { tasks: Task[]; habits: Habit[]; goals: Goal[]; transactions: MoneyTransaction[]; currency: Preferences['currency']; greeting: string; dateLabel: string; loading: boolean; dataError: boolean; onRetry: () => void; onCreate: () => void; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void; onNavigate: (view: 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all') => void }) {
   const dueToday = tasks.filter(task => !task.completed && isInTodayFocus(task))
   const completedToday = tasks.filter(task => task.completed_at && dateKey(new Date(task.completed_at)) === today()).length
   const habitDoneToday = habits.filter(habit => habit.check_ins.some(entry => entry.completed_on === today())).length
@@ -1083,7 +1091,7 @@ function OverviewView({ tasks, habits, goals, transactions, currency, loading, d
   const monthlySpending = transactions.filter(transaction => transaction.type === 'expense' && transaction.transaction_date.slice(0, 7) === month).reduce((sum, transaction) => sum + Number(transaction.amount), 0)
   const soonGoals = activeGoals.filter(goal => goal.deadline).sort((a, b) => (a.deadline || '').localeCompare(b.deadline || '')).slice(0, 3)
   return <>
-    <section className="overview-welcome"><div><div className="eyebrow">{new Date().toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>{greeting}, <span>{tr('let’s make today count.')}</span></h1><p>{tr('A little clarity goes a long way.')}</p></div><div className="overview-actions"><button className="secondary-button" onClick={() => onNavigate('planner')}>{tr('Open planner')}</button><button className="primary-button" onClick={onCreate}><span>＋</span> {tr('New task')}</button></div></section>
+    <section className="overview-welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>{tr('let’s make today count.')}</span></h1><p>{tr('A little clarity goes a long way.')}</p></div><div className="overview-actions"><button className="secondary-button" onClick={() => onNavigate('planner')}>{tr('Open planner')}</button><button className="primary-button" onClick={onCreate}><span>＋</span> {tr('New task')}</button></div></section>
     <section className="overview-stats"><button onClick={() => onNavigate('today')}><span>{tr('TODAY’S OPEN TASKS')}</span><strong>{loading || dataError ? '—' : dueToday.length}</strong><small>{loading || dataError ? ' ' : `${completedToday} ${tr('completed today')}`}</small></button><button onClick={() => onNavigate('habits')}><span>{tr('HABITS CHECKED IN')}</span><strong>{loading || dataError ? '—' : <>{habitDoneToday}<i> / {habits.length}</i></>}</strong><small>{tr('Keep your own rhythm')}</small></button><button onClick={() => onNavigate('goals')}><span>{tr('ACTIVE GOALS')}</span><strong>{loading || dataError ? '—' : activeGoals.length}</strong><small>{tr('Growing at your pace')}</small></button><button onClick={() => onNavigate('finance')}><span>{tr('SPENT THIS MONTH')}</span><strong>{loading || dataError ? '—' : idr(monthlySpending, currency)}</strong><small>{tr('From your recorded expenses')}</small></button></section>
     <section className="overview-columns"><article className="overview-panel"><div className="overview-panel-heading"><div><span className="eyebrow">{tr('YOUR NEXT FEW STEPS')}</span><h2>{tr('Today’s agenda')}</h2></div><button className="text-button" onClick={() => onNavigate('today')}>{tr('See all →')}</button></div>{loading ? <div className="empty-state"><div className="loader"/><span>{tr('Loading your overview…')}</span></div> : dataError ? <div className="overview-empty"><strong>{tr('Today’s details couldn’t be loaded.')}</strong><button className="text-button" onClick={onRetry}>{tr('Try again')}</button></div> : dueToday.length ? <div className="overview-task-list">{dueToday.slice(0, 5).map(task => <TaskRow key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete}/>)}</div> : <div className="overview-empty"><span>✳</span><strong>{tr('Nothing pressing today.')}</strong><small>{tr('Leave a little room for yourself.')}</small></div>}</article><article className="overview-panel"><div className="overview-panel-heading"><div><span className="eyebrow">{tr('A LONGER VIEW')}</span><h2>{tr('On the horizon')}</h2></div><button className="text-button" onClick={() => onNavigate('goals')}>{tr('Goals')} →</button></div>{loading ? <div className="overview-empty"><span className="loader"/></div> : dataError ? <div className="overview-empty"><strong>{tr('Your goals couldn’t be loaded.')}</strong><button className="text-button" onClick={onRetry}>{tr('Try again')}</button></div> : soonGoals.length ? <div className="horizon-list">{soonGoals.map(goal => { const progress = goal.milestones.length ? Math.round(goal.milestones.filter(item => item.completed).length / goal.milestones.length * 100) : 0; return <button className="horizon-item" key={goal.id} onClick={() => onNavigate('goals')}><div><strong>{goal.title}</strong><span>{goal.deadline ? `${tr('Target')} ${fmt(goal.deadline)}` : tr('No target date')}</span></div><div className="horizon-progress"><i><b style={{ width: `${progress}%` }}/></i><small>{progress}%</small></div></button> })}</div> : <div className="overview-empty"><span>↗</span><strong>{tr('Give something a direction.')}</strong><button className="text-button" onClick={() => onNavigate('goals')}>{tr('Explore goals')}</button></div>}</article></section>
     <div className="bottom-note"><span>✦</span> You don’t have to do it all today.</div>
