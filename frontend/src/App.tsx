@@ -86,6 +86,10 @@ function App() {
   const [draft, setDraft] = useState<Draft>(blank)
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const mobileNavRef = useRef<HTMLElement>(null)
+  const mobileMoreRef = useRef<HTMLElement>(null)
+  const moreViews: Array<typeof view> = ['goals', 'finance', 'insights', 'settings', 'all']
+  const moreViewActive = moreViews.includes(view)
 
   function announceSuccess(message: string) {
     toastSequence.current += 1
@@ -276,6 +280,22 @@ function App() {
     }
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+  useEffect(() => {
+    if (!mobileMoreOpen) { return }
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !mobileNavRef.current?.contains(event.target) && !mobileMoreRef.current?.contains(event.target)) {
+        setMobileMoreOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer)
+  }, [mobileMoreOpen])
+  useEffect(() => { setMobileMoreOpen(false) }, [view])
+  useEffect(() => {
+    const closeOnDesktop = () => { if (window.innerWidth > 760) { setMobileMoreOpen(false) } }
+    window.addEventListener('resize', closeOnDesktop)
+    return () => window.removeEventListener('resize', closeOnDesktop)
   }, [])
   useEffect(() => {
     if (!searchOpen) return
@@ -470,7 +490,7 @@ function App() {
     <aside className="sidebar">
       <a className="brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
       <div className="workspace-label">WORKSPACE</div>
-      <nav className="nav">
+      <nav ref={mobileNavRef} className="nav" aria-label="Primary navigation">
         <button className={`nav-item ${view === 'overview' ? 'active' : ''}`} onClick={() => setView('overview')}><span className="nav-icon">⌂</span>{tr('Overview')}</button>
         <button className={`nav-item ${view === 'today' ? 'active' : ''}`} onClick={() => setView('today')}><span className="nav-icon">◷</span>{tr('Today')}<span className="nav-count">{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length}</span></button>
         <button className={`nav-item ${view === 'planner' ? 'active' : ''}`} onClick={() => setView('planner')}><span className="nav-icon">▦</span>{tr('Planner')}</button>
@@ -481,15 +501,15 @@ function App() {
         <button className={`nav-item ${view === 'insights' ? 'active' : ''}`} onClick={() => setView('insights')}><span className="nav-icon">▥</span>{tr('Insights')}</button>
         <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}><span className="nav-icon">⚙</span>{tr('Settings')}</button>
         <button className={`nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}><span className="nav-icon">☷</span>{tr('All tasks')}</button>
-        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen}><span className="nav-icon">···</span>{tr('More')}</button>
+        <button className={`nav-item mobile-more-toggle ${mobileMoreOpen || moreViewActive ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen} aria-controls="mobile-more-menu"><span className="nav-icon">···</span>{tr('More')}</button>
       </nav>
-      {mobileMoreOpen && <div className="mobile-more-menu" role="menu" aria-label="More sections">
-        <button role="menuitem" onClick={() => { setView('goals'); setMobileMoreOpen(false) }}><span>↗</span>Goals</button>
-        <button role="menuitem" onClick={() => { setView('finance'); setMobileMoreOpen(false) }}><span>Rp</span>Finance</button>
-        <button role="menuitem" onClick={() => { setView('insights'); setMobileMoreOpen(false) }}><span>▥</span>Insights</button>
-        <button role="menuitem" onClick={() => { setView('settings'); setMobileMoreOpen(false) }}><span>⚙</span>Settings</button>
-        <button role="menuitem" onClick={() => { setView('all'); setMobileMoreOpen(false) }}><span>☷</span>All tasks</button>
-      </div>}
+      {mobileMoreOpen && <nav ref={mobileMoreRef} id="mobile-more-menu" className="mobile-more-menu" aria-label="More navigation">
+        <button aria-current={view === 'goals' ? 'page' : undefined} onClick={() => setView('goals')}><span>↗</span>Goals</button>
+        <button aria-current={view === 'finance' ? 'page' : undefined} onClick={() => setView('finance')}><span>Rp</span>Finance</button>
+        <button aria-current={view === 'insights' ? 'page' : undefined} onClick={() => setView('insights')}><span>▥</span>Insights</button>
+        <button aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><span>⚙</span>Settings</button>
+        <button aria-current={view === 'all' ? 'page' : undefined} onClick={() => setView('all')}><span>☷</span>All tasks</button>
+      </nav>}
       <div className="sidebar-bottom"><div className="avatar">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div><div className="profile-copy"><strong>{preferences.displayName}</strong><span>{authUser?.email}</span></div><button className="profile-more logout-button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out">↗</button></div>
     </aside>
 
