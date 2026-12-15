@@ -1,0 +1,9 @@
+.danger-button{display:inline-flex;min-height:40px;align-items:center;justify-content:center;border:1px solid #794940;border-radius:8px;background:#2a1917;padding:0 14px;color:#f1c2b6;font:inherit;font-size:12px;font-weight:600;line-height:1.2;transition:background .16s,border-color .16s}
+.danger-button:hover{border-color:#a66356;background:#39201c}
+.danger-button:focus-visible{outline:2px solid #d28b79;outline-offset:3px}
+.danger-button:disabled{cursor:wait;opacity:.65}
+.modal-footer .danger-button{min-height:42px}
+.task-modal>p{margin:0;color:#a7a39a;font-size:12px;line-height:1.6}
+.task-modal .modal-footer{justify-content:flex-end}
+.theme-light .danger-button{border-color:#c7887b;background:#fbefec;color:#8b3d30}
+.theme-light .danger-button:hover{background:#f5dfda}

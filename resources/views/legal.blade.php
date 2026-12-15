@@ -52,6 +52,9 @@
         <span>© {{ now()->year }} LUMA</span>
         <span><a href="/privacy">{{ $language === 'id' ? 'Privasi' : 'Privacy' }}</a> · <a href="/terms">{{ $language === 'id' ? 'Ketentuan' : 'Terms' }}</a> · <a href="/">{{ $language === 'id' ? 'Kembali ke LUMA' : 'Back to LUMA' }}</a></span>
     </footer>
+    @if($supportEmail)
+        <p class="updated">{{ $language === 'id' ? 'Hubungi dukungan' : 'Contact support' }}: <a href="mailto:{{ $supportEmail }}">{{ $supportEmail }}</a></p>
+    @endif
 </div>
 </body>
 </html>

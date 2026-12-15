@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import './App.css'
+import './Account.css'
 
 type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; reminder_at: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
 type Draft = { title: string; description: string; due_date: string; schedule_date: string; schedule_time: string; reminder_at: string; duration_minutes: number; priority: Task['priority'] }
@@ -78,9 +79,15 @@ const greetingStrings: Record<InterfaceLanguage, Record<string, string>> = {
   es: { 'Good night': 'Buenas noches' },
   zh: { 'Good night': '晚安' },
 }
+const accountStrings: Record<InterfaceLanguage, Record<string, string>> = {
+  en: { 'Account and data': 'Account and data', 'Permanently delete your account and workspace data. This cannot be undone.': 'Permanently delete your account and workspace data. This cannot be undone.', 'Delete account': 'Delete account', 'Confirm account deletion': 'Confirm account deletion', 'Enter your current password to permanently delete your account.': 'Enter your current password to permanently delete your account.', 'Current password': 'Current password', 'Your current password': 'Your current password', 'Delete my account': 'Delete my account', 'Deleting account…': 'Deleting account…', 'The password was incorrect. Your account was not deleted.': 'The password was incorrect. Your account was not deleted.', 'We could not delete your account. Please try again.': 'We could not delete your account. Please try again.', Cancel: 'Cancel' },
+  id: { 'Account and data': 'Akun dan data', 'Permanently delete your account and workspace data. This cannot be undone.': 'Hapus akun dan seluruh data ruang kerjamu secara permanen. Tindakan ini tidak dapat dibatalkan.', 'Delete account': 'Hapus akun', 'Confirm account deletion': 'Konfirmasi penghapusan akun', 'Enter your current password to permanently delete your account.': 'Masukkan kata sandi saat ini untuk menghapus akun secara permanen.', 'Current password': 'Kata sandi saat ini', 'Your current password': 'Kata sandi saat ini', 'Delete my account': 'Hapus akun saya', 'Deleting account…': 'Menghapus akun…', 'The password was incorrect. Your account was not deleted.': 'Kata sandi salah. Akun tidak dihapus.', 'We could not delete your account. Please try again.': 'Akun tidak dapat dihapus. Silakan coba lagi.', Cancel: 'Batal' },
+  es: { 'Account and data': 'Cuenta y datos', 'Permanently delete your account and workspace data. This cannot be undone.': 'Elimina permanentemente tu cuenta y los datos del espacio. Esta acción no se puede deshacer.', 'Delete account': 'Eliminar cuenta', 'Confirm account deletion': 'Confirmar eliminación de la cuenta', 'Enter your current password to permanently delete your account.': 'Introduce tu contraseña actual para eliminar la cuenta permanentemente.', 'Current password': 'Contraseña actual', 'Your current password': 'Tu contraseña actual', 'Delete my account': 'Eliminar mi cuenta', 'Deleting account…': 'Eliminando cuenta…', 'The password was incorrect. Your account was not deleted.': 'La contraseña es incorrecta. No se eliminó la cuenta.', 'We could not delete your account. Please try again.': 'No se pudo eliminar la cuenta. Inténtalo de nuevo.', Cancel: 'Cancelar' },
+  zh: { 'Account and data': '账户与数据', 'Permanently delete your account and workspace data. This cannot be undone.': '永久删除账户及工作区数据。此操作无法撤销。', 'Delete account': '删除账户', 'Confirm account deletion': '确认删除账户', 'Enter your current password to permanently delete your account.': '输入当前密码以永久删除账户。', 'Current password': '当前密码', 'Your current password': '当前密码', 'Delete my account': '删除我的账户', 'Deleting account…': '正在删除账户…', 'The password was incorrect. Your account was not deleted.': '密码不正确，账户未删除。', 'We could not delete your account. Please try again.': '无法删除账户，请重试。', Cancel: '取消' },
+}
 const tr = (label: string) => {
   const language = readPreferences().language
-  return greetingStrings[language]?.[label] ?? languageStrings[language]?.[label] ?? featureStrings[language]?.[label] ?? settingsStrings[language]?.[label] ?? overviewStrings[language]?.[label] ?? additionalStrings[language]?.[label] ?? label
+  return greetingStrings[language]?.[label] ?? accountStrings[language]?.[label] ?? languageStrings[language]?.[label] ?? featureStrings[language]?.[label] ?? settingsStrings[language]?.[label] ?? overviewStrings[language]?.[label] ?? additionalStrings[language]?.[label] ?? label
 }
 const getTimeGreeting = (hour: number) =>
   hour < 5 || hour >= 21 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
@@ -276,6 +283,24 @@ function App() {
     setAuthState('checking')
     setTasks([]); setHabits([]); setNotes([]); setGoals([]); setTransactions([]); setBudgets([])
     await initializeAuthentication()
+  }
+
+  async function deleteAccount(password: string): Promise<string | null> {
+    try {
+      const response = await apiFetch('/api/auth/account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+      if (response.status === 422) return tr('The password was incorrect. Your account was not deleted.')
+      if (!response.ok) return tr('We could not delete your account. Please try again.')
+
+      csrfToken = ''
+      window.location.replace('/')
+      return null
+    } catch {
+      return tr('We could not delete your account. Please try again.')
+    }
   }
 
   useEffect(() => { void initializeAuthentication() }, [])
@@ -785,7 +810,7 @@ function App() {
         {error && view !== 'overview' && view !== 'planner' && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
         {view === 'overview' && overviewError && <div className="error-banner" role="alert"><span>{overviewError}</span><button onClick={() => void retryOverview()}>Retry</button></div>}
         {view === 'overview' && showOnboarding && authUser && <OnboardingCard tasks={tasks} habits={habits} goals={goals} onCreateTask={startCreate} onNavigate={setView} onDismiss={() => { localStorage.setItem(`luma:onboarding:${authUser.id}`, 'done'); setShowOnboarding(false) }} />}
-        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} greeting={greeting} dateLabel={dateLabel} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} pushEnabled={pushEnabled} pushBusy={pushBusy} pushMessage={pushMessage} pushError={pushError} onEnablePush={() => void enablePushReminders()} onDisablePush={() => void disablePushReminders()} onTestPush={() => void sendPushTest()} /> : <>
+        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} greeting={greeting} dateLabel={dateLabel} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} pushEnabled={pushEnabled} pushBusy={pushBusy} pushMessage={pushMessage} pushError={pushError} onEnablePush={() => void enablePushReminders()} onDisablePush={() => void disablePushReminders()} onTestPush={() => void sendPushTest()} onDeleteAccount={deleteAccount} /> : <>
         <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>{tr('let’s make today count.')}</span></h1><p>{tr('A little clarity goes a long way.')}</p></div><button className="primary-button" onClick={() => startCreate()}><span>＋</span> {tr('New task')}</button></section>
         <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
         <section className="task-section"><div className="section-heading"><div><h2>{view === 'today' ? 'Today’s focus' : 'All tasks'} <span className="count-pill">{openTasks.length}</span></h2><p>{view === 'today' ? 'The important things, in one place.' : 'Everything you’re keeping track of.'}</p></div><button className="text-button" onClick={() => startCreate()}>＋ Add task</button></div>
@@ -1123,13 +1148,29 @@ function PushReminderSettings({ enabled, busy, message, error, onEnable, onDisab
   </>
 }
 
-function SettingsView({ preferences, onChange, data, canInstall, appInstalled, onInstall, pushEnabled, pushBusy, pushMessage, pushError, onEnablePush, onDisablePush, onTestPush }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] }; canInstall: boolean; appInstalled: boolean; onInstall: () => void; pushEnabled: boolean; pushBusy: boolean; pushMessage: string; pushError: string; onEnablePush: () => void; onDisablePush: () => void; onTestPush: () => void }) {
+function SettingsView({ preferences, onChange, data, canInstall, appInstalled, onInstall, pushEnabled, pushBusy, pushMessage, pushError, onEnablePush, onDisablePush, onTestPush, onDeleteAccount }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] }; canInstall: boolean; appInstalled: boolean; onInstall: () => void; pushEnabled: boolean; pushBusy: boolean; pushMessage: string; pushError: string; onEnablePush: () => void; onDisablePush: () => void; onTestPush: () => void; onDeleteAccount: (password: string) => Promise<string | null> }) {
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [deletingAccount, setDeletingAccount] = useState(false)
   function exportData() {
     const file = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...data }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url; link.download = `luma-export-${today()}.json`; link.click()
     URL.revokeObjectURL(url)
+  }
+  async function submitAccountDeletion(event: FormEvent) {
+    event.preventDefault()
+    setDeletingAccount(true)
+    setDeleteError('')
+    const error = await onDeleteAccount(deletePassword)
+    if (error) {
+      setDeleteError(error)
+      setDeletingAccount(false)
+      return
+    }
+    setDeleteAccountOpen(false)
   }
   return <>
     <section className="settings-heading"><div><div className="eyebrow">{tr('MAKE THIS SPACE YOURS')}</div><h1>{tr('Settle into your own rhythm.')}</h1><p>{tr('Preferences are saved in this browser.')}</p></div></section>
@@ -1141,8 +1182,10 @@ function SettingsView({ preferences, onChange, data, canInstall, appInstalled, o
       <article className="settings-card"><PushReminderSettings enabled={pushEnabled} busy={pushBusy} message={pushMessage} error={pushError} onEnable={onEnablePush} onDisable={onDisablePush} onTest={onTestPush}/></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>{tr('Currency display')}</strong><small>{tr('Set how finance amounts are shown.')}</small></div></div><label className="settings-field">{tr('Currency')}<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">{tr('Indonesian Rupiah (IDR)')}</option><option value="USD">{tr('US Dollar (USD)')}</option></select></label><p className="settings-hint">{tr('Changing this label does not convert stored amounts.')}</p></article>
       <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>{tr('Your data, in your hands')}</strong><small>{tr('Download the records currently in your LUMA database.')}</small></div></div><button className="secondary-button" onClick={exportData}>{tr('Export data as JSON')}</button></article>
+      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">!</span><div><strong>{tr('Account and data')}</strong><small>{tr('Permanently delete your account and workspace data. This cannot be undone.')}</small></div></div><button className="danger-button" onClick={() => { setDeleteError(''); setDeletePassword(''); setDeleteAccountOpen(true) }}>{tr('Delete account')}</button></article>
     </section>
     <div className="settings-shortcuts"><span>{tr('QUICK KEYS')}</span><div><kbd>Ctrl / ⌘ K</kbd> {tr('Search everything')}</div><div><kbd>Esc</kbd> {tr('Close a dialog')}</div></div>
+    {deleteAccountOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !deletingAccount) setDeleteAccountOpen(false) }}><form className="task-modal" onSubmit={submitAccountDeletion}><div className="modal-top"><div><span className="eyebrow">{tr('Account and data')}</span><h2>{tr('Confirm account deletion')}</h2></div><button type="button" className="close-button" disabled={deletingAccount} onClick={() => setDeleteAccountOpen(false)} aria-label={tr('Cancel')}>×</button></div><p>{tr('Enter your current password to permanently delete your account.')}</p><label className="field-label">{tr('Current password')}<input type="password" autoComplete="current-password" required value={deletePassword} onChange={event => setDeletePassword(event.target.value)} placeholder={tr('Your current password')}/></label>{deleteError && <p className="auth-error" role="alert">{deleteError}</p>}<div className="modal-footer"><button type="button" className="secondary-button" disabled={deletingAccount} onClick={() => setDeleteAccountOpen(false)}>{tr('Cancel')}</button><button className="danger-button" disabled={deletingAccount}>{deletingAccount ? tr('Deleting account…') : tr('Delete my account')}</button></div></form></div>}
     <div className="bottom-note"><span>✦</span> These choices stay on this device.</div>
   </>
 }

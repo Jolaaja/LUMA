@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\HabitCheckInController;
 use App\Http\Controllers\Api\HabitController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\MilestoneController;
 use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\PushSubscriptionController;
@@ -13,6 +14,8 @@ use App\Http\Controllers\Api\TransactionController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+Route::get('health', HealthController::class)->middleware('throttle:30,1')->name('health');
+
 Route::middleware('web')->prefix('auth')->group(function (): void {
     Route::get('csrf', fn (Request $request) => response()->json(['csrf_token' => $request->session()->token()]));
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:5,1');
@@ -20,6 +23,7 @@ Route::middleware('web')->prefix('auth')->group(function (): void {
     Route::post('forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
     Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::post('logout', [AuthController::class, 'logout'])->middleware('auth');
+    Route::delete('account', [AuthController::class, 'deleteAccount'])->middleware(['auth', 'throttle:3,1']);
     Route::get('user', [AuthController::class, 'user'])->middleware('auth');
     Route::post('email/verification-notification', [AuthController::class, 'resendVerification'])->middleware(['auth', 'throttle:5,1']);
 });

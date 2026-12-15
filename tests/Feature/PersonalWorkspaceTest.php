@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PersonalWorkspaceTest extends TestCase
@@ -118,5 +120,73 @@ class PersonalWorkspaceTest extends TestCase
         $this->get('/privacy?lang=id')->assertOk()->assertSee('Pemberitahuan privasi');
         $this->get('/terms')->assertOk()->assertSee('Terms of use');
         $this->get('/terms?lang=id')->assertOk()->assertSee('Ketentuan penggunaan');
+    }
+
+    public function test_user_can_delete_their_account_and_cascading_workspace_records(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $task = $this->postJson('/api/tasks', ['title' => 'Remove with account', 'priority' => 'medium'])->assertCreated()->json();
+        $subscriptionId = DB::table('push_subscriptions')->insertGetId([
+            'user_id' => $user->id,
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/account-delete-test',
+            'endpoint_hash' => hash('sha256', 'account-delete-test'),
+            'public_key' => 'test-public-key',
+            'auth_token' => 'test-auth-token',
+            'content_encoding' => 'aes128gcm',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('task_reminder_deliveries')->insert([
+            'task_id' => $task['id'],
+            'push_subscription_id' => $subscriptionId,
+            'sent_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $habit = $this->postJson('/api/habits', ['title' => 'Read', 'target_per_week' => 5])->assertCreated()->json();
+        $this->postJson("/api/habits/{$habit['id']}/check-ins", ['completed_on' => '2026-12-15'])->assertCreated();
+        $note = $this->postJson('/api/notes', ['title' => 'Private note', 'content' => 'Personal'])->assertCreated()->json();
+        $goal = $this->postJson('/api/goals', ['title' => 'Learn', 'start_date' => '2026-12-15', 'status' => 'active'])->assertCreated()->json();
+        $milestone = $this->postJson("/api/goals/{$goal['id']}/milestones", ['title' => 'First lesson'])->assertCreated()->json();
+        $transaction = $this->postJson('/api/transactions', ['type' => 'expense', 'amount' => 1000, 'category' => 'Food', 'transaction_date' => '2026-12-15'])->assertCreated()->json();
+        $budget = $this->postJson('/api/budgets', ['period' => '2026-12-01', 'category' => 'Food', 'amount' => 10000])->assertCreated()->json();
+        DB::table('password_reset_tokens')->insert(['email' => $user->email, 'token' => 'test-token', 'created_at' => now()]);
+        DB::table('sessions')->insert(['id' => 'old-session', 'user_id' => $user->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'test', 'payload' => 'test', 'last_activity' => now()->timestamp]);
+
+        $this->deleteJson('/api/auth/account', ['password' => 'password'])->assertNoContent();
+
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
+        $this->assertDatabaseMissing('tasks', ['id' => $task['id']]);
+        $this->assertDatabaseMissing('habits', ['id' => $habit['id']]);
+        $this->assertDatabaseMissing('habit_check_ins', ['habit_id' => $habit['id']]);
+        $this->assertDatabaseMissing('notes', ['id' => $note['id']]);
+        $this->assertDatabaseMissing('goals', ['id' => $goal['id']]);
+        $this->assertDatabaseMissing('milestones', ['id' => $milestone['id']]);
+        $this->assertDatabaseMissing('money_transactions', ['id' => $transaction['id']]);
+        $this->assertDatabaseMissing('budgets', ['id' => $budget['id']]);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'old-session']);
+        $this->assertDatabaseMissing('push_subscriptions', ['id' => $subscriptionId]);
+        $this->assertDatabaseMissing('task_reminder_deliveries', ['task_id' => $task['id']]);
+    }
+
+    public function test_account_delete_requires_the_current_password(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $this->deleteJson('/api/auth/account', ['password' => 'not-the-password'])->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
+    }
+
+    public function test_health_endpoint_reports_database_and_scheduler_state_without_private_details(): void
+    {
+        $this->getJson('/api/health')->assertStatus(503)->assertJsonPath('status', 'degraded');
+        Cache::put('luma.scheduler_last_success_at', now()->timestamp, now()->addMinutes(5));
+        $this->getJson('/api/health')->assertOk()->assertExactJson([
+            'status' => 'ok',
+            'checks' => ['database' => 'ok', 'scheduler' => 'ok'],
+        ]);
     }
 }

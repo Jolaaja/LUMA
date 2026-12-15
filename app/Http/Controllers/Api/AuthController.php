@@ -8,6 +8,7 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\URL;
@@ -135,5 +136,23 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return response()->json(['message' => 'You have been signed out.']);
+    }
+
+    public function deleteAccount(Request $request): JsonResponse
+    {
+        $request->validate(['password' => ['required', 'current_password:web']]);
+        $user = $request->user();
+
+        DB::transaction(function () use ($user): void {
+            DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+            Auth::logout();
+            DB::table('sessions')->where('user_id', $user->getKey())->delete();
+            $user->delete();
+        });
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json(null, 204);
     }
 }
