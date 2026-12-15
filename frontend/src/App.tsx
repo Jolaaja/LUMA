@@ -89,6 +89,10 @@ async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promi
 const blank: Draft = { title: '', description: '', due_date: '', schedule_date: '', schedule_time: '', reminder_at: '', duration_minutes: 60, priority: 'medium' }
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const today = () => dateKey(new Date())
+const isInTodayFocus = (task: Task, todayKey = today()) =>
+  Boolean((task.due_date && task.due_date <= todayKey) ||
+    (task.schedule_date && task.schedule_date <= todayKey) ||
+    (!task.due_date && !task.schedule_date))
 const fromDateKey = (key: string) => new Date(`${key}T12:00:00`)
 const moveDate = (key: string, amount: number) => { const date = fromDateKey(key); date.setDate(date.getDate() + amount); return dateKey(date) }
 const weekStart = (key: string, startsOn: 0 | 1 = 1) => { const date = fromDateKey(key); date.setDate(date.getDate() - ((date.getDay() - startsOn + 7) % 7)); return dateKey(date) }
@@ -561,7 +565,7 @@ function App() {
   }, [searchOpen, searchResults, searchIndex])
 
   const visible = useMemo(() => tasks.filter(task => {
-    const matchesView = view !== 'today' || !task.due_date || task.due_date <= today()
+    const matchesView = view !== 'today' || isInTodayFocus(task)
     return matchesView && `${task.title} ${task.description || ''}`.toLowerCase().includes(query.toLowerCase())
   }), [tasks, view, query])
   const openTasks = visible.filter(task => !task.completed)
@@ -745,7 +749,7 @@ function App() {
       <a className="brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
       <div className="workspace-label">{tr('Workspace')}</div>
       <nav ref={mobileNavRef} className="nav" aria-label="Primary navigation">
-        {primaryNavigation.map(item => <button key={item.view} className={`nav-item ${view === item.view ? 'active' : ''}`} aria-current={view === item.view ? 'page' : undefined} onClick={() => setView(item.view)}><span className="nav-icon">{item.icon}</span>{item.label}{item.view === 'today' && <span className="nav-count">{tasks.filter(task => !task.completed && (!task.due_date || task.due_date <= today())).length}</span>}</button>)}
+        {primaryNavigation.map(item => <button key={item.view} className={`nav-item ${view === item.view ? 'active' : ''}`} aria-current={view === item.view ? 'page' : undefined} onClick={() => setView(item.view)}><span className="nav-icon">{item.icon}</span>{item.label}{item.view === 'today' && <span className="nav-count">{tasks.filter(task => !task.completed && isInTodayFocus(task)).length}</span>}</button>)}
         <button className={`nav-item mobile-more-toggle ${mobileMoreOpen || moreViewActive ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen} aria-controls="mobile-more-menu" aria-current={moreViewActive ? 'page' : undefined}><span className="nav-icon">···</span>{tr('More')}</button>
       </nav>
       {mobileMoreOpen && <nav ref={mobileMoreRef} id="mobile-more-menu" className="mobile-more-menu" aria-label="More navigation">
@@ -1063,7 +1067,7 @@ function InsightsView({ tasks, habits, goals, transactions, budgets, weekStartsO
 
 function OverviewView({ tasks, habits, goals, transactions, currency, loading, dataError, onRetry, onCreate, onToggle, onEdit, onDelete, onNavigate }: { tasks: Task[]; habits: Habit[]; goals: Goal[]; transactions: MoneyTransaction[]; currency: Preferences['currency']; loading: boolean; dataError: boolean; onRetry: () => void; onCreate: () => void; onToggle: (task: Task) => void; onEdit: (task: Task) => void; onDelete: (task: Task) => void; onNavigate: (view: 'today' | 'planner' | 'habits' | 'notes' | 'goals' | 'finance' | 'insights' | 'settings' | 'all') => void }) {
   const greeting = tr(new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening')
-  const dueToday = tasks.filter(task => !task.completed && ((task.due_date && task.due_date <= today()) || (task.schedule_date && task.schedule_date <= today()) || (!task.due_date && !task.schedule_date)))
+  const dueToday = tasks.filter(task => !task.completed && isInTodayFocus(task))
   const completedToday = tasks.filter(task => task.completed_at && dateKey(new Date(task.completed_at)) === today()).length
   const habitDoneToday = habits.filter(habit => habit.check_ins.some(entry => entry.completed_on === today())).length
   const activeGoals = goals.filter(goal => goal.status === 'active')
