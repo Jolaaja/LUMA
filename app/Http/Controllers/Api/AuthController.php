@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -73,7 +74,21 @@ class AuthController extends Controller
 
         $request->user()->sendEmailVerificationNotification();
 
-        return response()->json(['message' => 'A verification link has been sent.', 'mail_debug' => app()->environment('local') && config('mail.default') === 'log']);
+        $mailDebug = app()->environment('local') && config('mail.default') === 'log';
+        $verificationUrl = $mailDebug ? URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addDay(),
+            [
+                'id' => $request->user()->getKey(),
+                'hash' => sha1($request->user()->getEmailForVerification()),
+            ]
+        ) : null;
+
+        return response()->json([
+            'message' => 'A verification link has been sent.',
+            'mail_debug' => $mailDebug,
+            'verification_url' => $verificationUrl,
+        ]);
     }
 
     public function sendPasswordResetLink(Request $request): JsonResponse

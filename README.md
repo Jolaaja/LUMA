@@ -22,6 +22,30 @@ For live frontend reloads while developing, run `npm run dev` from `frontend/` a
 
 The Vite development server forwards `/api` requests to Laravel on `http://127.0.0.1:8000`.
 
+## Send verification email through Gmail (local development)
+
+The default `.env` uses Laravel's `log` mailer, which saves messages to `storage/logs/laravel.log` and does not send email. To deliver verification links to Gmail, use a Google App Password with Gmail SMTP:
+
+1. Enable 2-Step Verification on the Gmail account that LUMA will send from.
+2. Create an App Password at [Google App Passwords](https://myaccount.google.com/apppasswords). Google only offers this for eligible accounts with 2-Step Verification enabled; never use your regular Gmail password here.
+3. Put these values in the project root `.env` (replace the example values; remove spaces from the App Password):
+
+   ```dotenv
+   MAIL_MAILER=smtp
+   MAIL_SCHEME=smtp
+   MAIL_HOST=smtp.gmail.com
+   MAIL_PORT=587
+   MAIL_USERNAME=your-account@gmail.com
+   MAIL_PASSWORD=your-16-character-app-password
+   MAIL_FROM_ADDRESS=your-account@gmail.com
+   MAIL_FROM_NAME="${APP_NAME}"
+   ```
+
+4. Run `php artisan config:clear` from the project root, then restart `php artisan serve`.
+5. Sign in to LUMA and use **Resend verification email**. Check Gmail's Inbox and Spam folders.
+
+Keep the App Password in `.env` only. Do not commit it or paste it into source files, screenshots, or chat. Gmail's SMTP server uses `smtp.gmail.com`; Google documents TLS/STARTTLS on port 587 in [Gmail's official SMTP settings](https://support.google.com/mail/answer/7104828?hl=en).
+
 ## What's working in this first slice
 
 - Overview, Today, Planner, Habits, Notes, Goals, Finance, Insights, Settings, and All tasks views

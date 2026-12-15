@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "LUMA | Personal Life OS",
+  "short_name": "LUMA",
+  "description": "A calmer place to plan your day, habits, notes, goals, and money.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0c0c0c",
+  "theme_color": "#101010",
+  "icons": [
+    { "src": "/luma-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "categories": ["productivity", "lifestyle"]
+}

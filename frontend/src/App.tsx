@@ -19,8 +19,16 @@ type SearchResult = { title: string; detail: string; view: 'today' | 'all' | 'no
 type InterfaceLanguage = 'en' | 'id' | 'es' | 'zh'
 type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD'; locale: 'id-ID' | 'en-US' | 'es-ES' | 'zh-CN'; language: InterfaceLanguage; remindersEnabled: boolean }
 type AuthUser = { id: number; name: string; email: string; email_verified_at: string | null }
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }> }
 const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR', locale: 'en-US', language: 'en', remindersEnabled: false }
 const languageLocales: Record<InterfaceLanguage, Preferences['locale']> = { en: 'en-US', id: 'id-ID', es: 'es-ES', zh: 'zh-CN' }
+const installCopy: Record<InterfaceLanguage, Record<string, string>> = {
+  en: { installed: 'LUMA is installed', ready: 'Take LUMA with you', installedHint: 'Open it from your home screen or app list.', hint: 'Install the app shortcut for a focused, full-screen experience. Your data still syncs through your account.', install: 'Install LUMA', show: 'How to install', hide: 'Hide instructions', android: 'Android', ios: 'iPhone or iPad', computer: 'Computer', androidHow: 'Open this page in Chrome, then choose Install app or Add to Home screen from the menu.', iosHow: 'Open in Safari, tap Share, then Add to Home Screen.', computerHow: 'In Chrome or Edge, use the install icon in the address bar or choose Install LUMA from the browser menu.' },
+  id: { installed: 'LUMA sudah terpasang', ready: 'Bawa LUMA ke mana saja', installedHint: 'Buka dari layar utama atau daftar aplikasi.', hint: 'Pasang pintasan aplikasi untuk pengalaman layar penuh. Data tetap disinkronkan melalui akun Anda.', install: 'Pasang LUMA', show: 'Cara memasang', hide: 'Sembunyikan petunjuk', android: 'Android', ios: 'iPhone atau iPad', computer: 'Komputer', androidHow: 'Buka halaman ini di Chrome, lalu pilih Instal aplikasi atau Tambahkan ke layar utama dari menu.', iosHow: 'Buka di Safari, ketuk Bagikan, lalu Tambahkan ke Layar Utama.', computerHow: 'Di Chrome atau Edge, gunakan ikon instal di bilah alamat atau pilih Instal LUMA dari menu browser.' },
+  es: { installed: 'LUMA está instalada', ready: 'Lleva LUMA contigo', installedHint: 'Ábrela desde la pantalla de inicio o la lista de aplicaciones.', hint: 'Instala el acceso directo para usarla a pantalla completa. Tus datos seguirán sincronizados con tu cuenta.', install: 'Instalar LUMA', show: 'Cómo instalar', hide: 'Ocultar instrucciones', android: 'Android', ios: 'iPhone o iPad', computer: 'Ordenador', androidHow: 'Abre esta página en Chrome y elige Instalar aplicación o Añadir a pantalla de inicio en el menú.', iosHow: 'Ábrela en Safari, toca Compartir y después Añadir a pantalla de inicio.', computerHow: 'En Chrome o Edge, usa el icono de instalación de la barra de direcciones o el menú del navegador.' },
+  zh: { installed: 'LUMA 已安装', ready: '随时使用 LUMA', installedHint: '可从主屏幕或应用列表打开。', hint: '安装应用快捷方式，获得专注的全屏体验。数据仍会通过帐户同步。', install: '安装 LUMA', show: '安装方法', hide: '收起说明', android: 'Android', ios: 'iPhone 或 iPad', computer: '电脑', androidHow: '在 Chrome 中打开此页面，然后从菜单选择安装应用或添加到主屏幕。', iosHow: '在 Safari 中打开，轻点分享，然后选择添加到主屏幕。', computerHow: '在 Chrome 或 Edge 中点击地址栏的安装图标，或从浏览器菜单选择安装 LUMA。' },
+}
+const installTr = (key: string) => installCopy[readPreferences().language][key] ?? key
 function readPreferences(): Preferences { try { return { ...defaultPreferences, ...JSON.parse(localStorage.getItem('luma:preferences') || '{}') } } catch { return defaultPreferences } }
 const getLocale = () => readPreferences().locale
 const languageStrings: Partial<Record<InterfaceLanguage, Record<string, string>>> = {
@@ -91,10 +99,13 @@ const fmt = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocal
 const localDateTimeValue = (value: string | null) => { if (!value) { return '' } const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
 
 function App() {
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone)))
   const [authState, setAuthState] = useState<'checking' | 'guest' | 'unverified' | 'authenticated'>('checking')
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   const [verificationEmail, setVerificationEmail] = useState('')
   const [mailDebug, setMailDebug] = useState(false)
+  const [verificationUrl, setVerificationUrl] = useState('')
   const [authError, setAuthError] = useState('')
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
@@ -115,6 +126,20 @@ function App() {
   const [financeError, setFinanceError] = useState('')
   const [successToast, setSuccessToast] = useState<{ id: number; message: string } | null>(null)
   const toastSequence = useRef(0)
+  useEffect(() => {
+    const capturePrompt = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPromptEvent) }
+    const markInstalled = () => { setAppInstalled(true); setInstallPrompt(null) }
+    window.addEventListener('beforeinstallprompt', capturePrompt)
+    window.addEventListener('appinstalled', markInstalled)
+    return () => { window.removeEventListener('beforeinstallprompt', capturePrompt); window.removeEventListener('appinstalled', markInstalled) }
+  }, [])
+  async function installApp() {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    const result = await installPrompt.userChoice
+    if (result.outcome === 'accepted') setAppInstalled(true)
+    setInstallPrompt(null)
+  }
   const [query, setQuery] = useState('')
   const [preferences, setPreferences] = useState<Preferences>(readPreferences)
   const [automaticTheme, setAutomaticTheme] = useState<'dark' | 'light'>(getAutomaticTheme)
@@ -208,8 +233,9 @@ function App() {
     try {
       const response = await apiFetch('/api/auth/email/verification-notification', { method: 'POST' })
       if (!response.ok) { throw new Error('Could not send the verification email. Please try again.') }
-      const data: { mail_debug?: boolean } = await response.json()
+      const data: { mail_debug?: boolean; verification_url?: string | null } = await response.json()
       setMailDebug(Boolean(data.mail_debug))
+      setVerificationUrl(data.verification_url || '')
       return true
     } catch { setAuthError('Could not send the verification email. Please try again.'); return false }
   }
@@ -605,7 +631,7 @@ function App() {
   const overviewLoading = loading || habitLoading || goalLoading || financeLoading
 
   if (authState !== 'authenticated') {
-    return <AuthPage checking={authState === 'checking'} unverified={authState === 'unverified'} email={verificationEmail} mailDebug={mailDebug} error={authError} onSubmit={submitAuthentication} onResend={resendVerification} onSignOut={() => void signOut()} />
+    return <AuthPage checking={authState === 'checking'} unverified={authState === 'unverified'} email={verificationEmail} mailDebug={mailDebug} verificationUrl={verificationUrl} error={authError} onSubmit={submitAuthentication} onResend={resendVerification} onSignOut={() => void signOut()} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} />
   }
 
   return <div className={`shell ${resolvedTheme === 'light' ? 'theme-light' : ''}`}>
@@ -632,7 +658,7 @@ function App() {
         {error && view !== 'overview' && view !== 'planner' && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
         {view === 'overview' && overviewError && <div className="error-banner" role="alert"><span>{overviewError}</span><button onClick={() => void retryOverview()}>Retry</button></div>}
         {view === 'overview' && showOnboarding && authUser && <OnboardingCard tasks={tasks} habits={habits} goals={goals} onCreateTask={startCreate} onNavigate={setView} onDismiss={() => { localStorage.setItem(`luma:onboarding:${authUser.id}`, 'done'); setShowOnboarding(false) }} />}
-        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} /> : <>
+        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} /> : <>
         <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>{tr('let’s make today count.')}</span></h1><p>{tr('A little clarity goes a long way.')}</p></div><button className="primary-button" onClick={() => startCreate()}><span>＋</span> {tr('New task')}</button></section>
         <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
         <section className="task-section"><div className="section-heading"><div><h2>{view === 'today' ? 'Today’s focus' : 'All tasks'} <span className="count-pill">{openTasks.length}</span></h2><p>{view === 'today' ? 'The important things, in one place.' : 'Everything you’re keeping track of.'}</p></div><button className="text-button" onClick={() => startCreate()}>＋ Add task</button></div>
@@ -666,8 +692,19 @@ function OnboardingCard({ tasks, habits, goals, onCreateTask, onNavigate, onDism
   </section>
 }
 
-function AuthPage({ checking, unverified, email, mailDebug, error, onSubmit, onResend, onSignOut }: { checking: boolean; unverified: boolean; email: string; mailDebug: boolean; error: string; onSubmit: (mode: 'login' | 'register' | 'forgot' | 'reset', values: { name?: string; email: string; password?: string; password_confirmation?: string; token?: string }) => Promise<boolean>; onResend: () => Promise<boolean>; onSignOut: () => void }) {
+function InstallAppCard({ canInstall, appInstalled, onInstall }: { canInstall: boolean; appInstalled: boolean; onInstall: () => void }) {
+  const [instructionsOpen, setInstructionsOpen] = useState(false)
+  return <section className="install-card" aria-label="Install LUMA">
+    <div className="install-card-copy"><span className="install-glyph" aria-hidden="true"><LumaMark /></span><div><strong>{installTr(appInstalled ? 'installed' : 'ready')}</strong><p>{installTr(appInstalled ? 'installedHint' : 'hint')}</p></div></div>
+    <div className="install-card-actions">{canInstall && <button className="secondary-button install-button" onClick={onInstall}>{installTr('install')}</button>}<button className="install-help-button" aria-expanded={instructionsOpen} onClick={() => setInstructionsOpen(value => !value)}>{installTr(instructionsOpen ? 'hide' : 'show')}</button></div>
+    {instructionsOpen && <div className="install-instructions"><p><strong>{installTr('android')}:</strong> {installTr('androidHow')}</p><p><strong>{installTr('ios')}:</strong> {installTr('iosHow')}</p><p><strong>{installTr('computer')}:</strong> {installTr('computerHow')}</p></div>}
+  </section>
+}
+
+function AuthPage({ checking, unverified, email, mailDebug, verificationUrl, error, onSubmit, onResend, onSignOut, canInstall, appInstalled, onInstall }: { checking: boolean; unverified: boolean; email: string; mailDebug: boolean; verificationUrl: string; error: string; onSubmit: (mode: 'login' | 'register' | 'forgot' | 'reset', values: { name?: string; email: string; password?: string; password_confirmation?: string; token?: string }) => Promise<boolean>; onResend: () => Promise<boolean>; onSignOut: () => void; canInstall: boolean; appInstalled: boolean; onInstall: () => void }) {
   const resetToken = decodeURIComponent(window.location.pathname.match(/\/reset-password\/([^/]+)/)?.[1] || '')
+  const verificationComplete = new URLSearchParams(window.location.search).get('verified') === '1'
+  const verificationInvalid = new URLSearchParams(window.location.search).get('verification') === 'invalid'
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() => resetToken ? 'reset' : 'login')
   const [name, setName] = useState('')
   const [emailAddress, setEmailAddress] = useState(new URLSearchParams(window.location.search).get('email') || email)
@@ -678,7 +715,7 @@ function AuthPage({ checking, unverified, email, mailDebug, error, onSubmit, onR
   const [resending, setResending] = useState(false)
 
   if (unverified) {
-    return <main className="auth-screen"><section className="auth-card verification-card"><div className="auth-story"><a className="auth-brand" href="/"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a><div className="auth-story-copy"><span className="eyebrow">ONE LAST STEP</span><h1>Make it <em>official.</em></h1><p>Verify your email so your LUMA workspace stays yours.</p></div></div><div className="auth-form-wrap"><div className="auth-form-heading"><span className="eyebrow">CHECK YOUR INBOX</span><h2>Verify your email.</h2><p>We sent a secure link to <strong>{email}</strong>. Open it in this browser to unlock your private workspace.</p></div>{mailDebug && <p className="auth-success" role="status">Local development mail is enabled. The verification link is saved in <code>storage/logs/laravel.log</code>, not sent to your inbox. Open the latest “Verify Email Address” message and use its link in this same browser.</p>}{error && <p className="auth-error" role="alert">{error}</p>}<button className="auth-submit" disabled={resending} onClick={async () => { setResending(true); const sent = await onResend(); setSuccess(sent ? mailDebug ? 'A fresh link was written to storage/logs/laravel.log.' : 'A fresh verification link is on its way.' : ''); setResending(false) }}>{resending ? 'Sending…' : 'Resend verification email'}<span>→</span></button>{success && <p className="auth-success" role="status">{success}</p>}<button className="auth-text-button" onClick={onSignOut}>Sign out and use another account</button><div className="auth-footnote"><span className="auth-lock">⌑</span><span>Keep this page open, then return after verifying.</span></div></div></section></main>
+    return <main className="auth-screen"><section className="auth-card verification-card"><div className="auth-story"><a className="auth-brand" href="/"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a><div className="auth-story-copy"><span className="eyebrow">ONE LAST STEP</span><h1>Make it <em>official.</em></h1><p>Verify your email so your LUMA workspace stays yours.</p></div></div><div className="auth-form-wrap"><div className="auth-form-heading"><span className="eyebrow">CHECK YOUR INBOX</span><h2>Verify your email.</h2><p>We sent a secure link to <strong>{email}</strong>. Open it in this browser to unlock your private workspace.</p></div>{verificationInvalid && <p className="auth-error" role="alert">That verification link has expired or is invalid. Request a fresh link below.</p>}{mailDebug && <p className="auth-success" role="status">Local development mail is enabled. Email is not delivered to Gmail yet; use the local link below or find the latest message in <code>storage/logs/laravel.log</code>.</p>}{error && <p className="auth-error" role="alert">{error}</p>}<button className="auth-submit" disabled={resending} onClick={async () => { setResending(true); const sent = await onResend(); setSuccess(sent ? mailDebug ? 'A fresh link is ready for this account.' : 'A fresh verification link is on its way.' : ''); setResending(false) }}>{resending ? 'Sending…' : 'Resend verification email'}<span>→</span></button>{success && <p className="auth-success" role="status">{success}{verificationUrl && <> <a href={verificationUrl}>Verify this account</a></>}</p>}<button className="auth-text-button" onClick={onSignOut}>Sign out and use another account</button><div className="auth-footnote"><span className="auth-lock">⌑</span><span>Keep this page open, then return after verifying.</span></div><InstallAppCard canInstall={canInstall} appInstalled={appInstalled} onInstall={onInstall}/></div></section></main>
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -699,12 +736,14 @@ function AuthPage({ checking, unverified, email, mailDebug, error, onSubmit, onR
     <section className="auth-card">
       <div className="auth-story">
         <a className="auth-brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
-        <div className="auth-story-copy"><span className="eyebrow">A LITTLE MORE ROOM TO LIVE</span><h1>Make space for <em>what matters.</em></h1><p>Your plans, habits, notes, and goals—together in a calmer place.</p></div>
+        <div className="auth-story-copy"><span className="eyebrow">A LITTLE MORE ROOM TO LIVE</span><h1>Know what matters <em>today.</em></h1><p>Plan tasks, build routines, keep goals in view, and track everyday spending in one calmer workspace.</p></div>
         <div className="auth-orbit" aria-hidden="true"><span/><i/><b/></div>
         <div className="auth-privacy"><span>✦</span> Your personal space, made yours.</div>
       </div>
       <div className="auth-form-wrap">
         <div className="auth-form-heading"><span className="eyebrow">{mode === 'login' ? 'YOUR SPACE IS READY' : mode === 'register' ? 'START WITH A CLEARER DAY' : 'ACCOUNT ACCESS'}</span><h2>{checking ? 'Just a moment.' : tr(heading)}</h2><p>{checking ? 'Opening your private workspace…' : mode === 'login' ? 'Sign in to pick up where you left off.' : mode === 'register' ? 'A few details and your personal workspace is ready.' : mode === 'forgot' ? 'We’ll send a secure password reset link if the address is registered.' : 'Use at least 10 characters for your new password.'}</p></div>
+        {!checking && verificationInvalid && mode === 'login' && <p className="auth-error" role="alert">That verification link has expired or is invalid. Sign in, then request a fresh link.</p>}
+        {!checking && verificationComplete && mode === 'login' && <p className="auth-success" role="status">Your email is verified. Sign in to continue.</p>}
         {checking ? <div className="auth-loading"><span className="loader"/></div> : <form className="auth-form" onSubmit={handleSubmit}>
           {mode === 'register' && <label className="auth-field">Your name<input autoComplete="name" maxLength={60} required value={name} onChange={event => setName(event.target.value)} placeholder="How should we call you?"/></label>}
           <label className="auth-field">{tr('Email address')}<input autoComplete="email" type="email" maxLength={255} required value={emailAddress} onChange={event => setEmailAddress(event.target.value)} placeholder="you@example.com"/></label>
@@ -715,6 +754,7 @@ function AuthPage({ checking, unverified, email, mailDebug, error, onSubmit, onR
           <button className="auth-submit" disabled={submitting}>{submitting ? 'Please wait…' : tr(submitLabel)}<span>→</span></button>
         </form>}
         {!checking && <div className="auth-switch">{mode === 'login' ? <><button onClick={() => { setMode('forgot'); setSuccess(''); }}>Forgot password?</button><br/>New to LUMA? <button onClick={() => { setMode('register'); setSuccess(''); }}>Create an account</button></> : mode === 'register' ? <>Already have an account? <button onClick={() => { setMode('login'); setSuccess(''); }}>Sign in</button></> : <button onClick={() => { setMode('login'); setSuccess(''); }}>Back to sign in</button>}</div>}
+        {!checking && <InstallAppCard canInstall={canInstall} appInstalled={appInstalled} onInstall={onInstall}/>}
         <div className="auth-footnote"><span className="auth-lock">⌑</span><span>Your workspace is private and only accessible after you sign in.</span></div>
       </div>
     </section>
@@ -932,7 +972,7 @@ function OverviewView({ tasks, habits, goals, transactions, currency, loading, d
   </>
 }
 
-function SettingsView({ preferences, onChange, data }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] } }) {
+function SettingsView({ preferences, onChange, data, canInstall, appInstalled, onInstall }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] }; canInstall: boolean; appInstalled: boolean; onInstall: () => void }) {
   function exportData() {
     const file = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...data }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(file)
@@ -942,7 +982,7 @@ function SettingsView({ preferences, onChange, data }: { preferences: Preference
   }
   return <>
     <section className="settings-heading"><div><div className="eyebrow">{tr('MAKE THIS SPACE YOURS')}</div><h1>{tr('Settle into your own rhythm.')}</h1><p>{tr('Preferences are saved in this browser.')}</p></div></section>
-    <section className="settings-layout"><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>{tr('Your workspace')}</strong><small>{tr('A name for this personal space.')}</small></div></div><label className="settings-field">{tr('Display name')}<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
+    <section className="settings-layout"><article className="settings-card"><InstallAppCard canInstall={canInstall} appInstalled={appInstalled} onInstall={onInstall}/></article><article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◉</span><div><strong>{tr('Your workspace')}</strong><small>{tr('A name for this personal space.')}</small></div></div><label className="settings-field">{tr('Display name')}<input maxLength={60} value={preferences.displayName} onChange={event => onChange({ ...preferences, displayName: event.target.value })}/></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◐</span><div><strong>{tr('Appearance')}</strong><small>{tr('Choose a fixed theme or switch automatically at night.')}</small></div></div><label className="settings-field">{tr('Theme')}<select value={preferences.theme} onChange={event => onChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}><option value="dark">{tr('Dark')}</option><option value="light">{tr('Light')}</option><option value="auto">{tr('Auto · dark from 6 PM to 6 AM')}</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>{tr('Calendar rhythm')}</strong><small>{tr('Choose which day begins your week.')}</small></div></div><label className="settings-field">{tr('Week starts on')}<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>{tr('Monday')}</option><option value={0}>{tr('Sunday')}</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">文</span><div><strong>{tr('Language')}</strong><small>{tr('Choose the language used across LUMA.')}</small></div></div><label className="settings-field">{tr('Interface language')}<select value={preferences.language} onChange={event => { const language = event.target.value as InterfaceLanguage; onChange({ ...preferences, language, locale: languageLocales[language] }) }}><option value="en">English</option><option value="id">Bahasa Indonesia</option><option value="es">Español</option><option value="zh">简体中文</option></select></label></article>

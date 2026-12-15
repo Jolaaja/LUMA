@@ -1,8 +1,10 @@
 <?php
 
 use Illuminate\Auth\Events\Verified;
-use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 Route::get('/', function () {
     $appEntry = public_path('app/index.html');
@@ -18,14 +20,24 @@ Route::get('/reset-password/{token}', function () {
     return response()->file(public_path('app/index.html'));
 })->middleware('guest')->name('password.reset');
 
-Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
-    if ($request->user()->hasVerifiedEmail()) {
-        return redirect('/?verified=1');
+Route::get('/email/verify/{id}/{hash}', function (string $id, string $hash) {
+    if (! URL::hasValidSignature(request())) {
+        return redirect('/?verification=invalid');
     }
 
-    if ($request->user()->markEmailAsVerified()) {
-        event(new Verified($request->user()));
+    $user = User::query()->findOrFail($id);
+
+    abort_unless(hash_equals(sha1($user->getEmailForVerification()), $hash), 403);
+
+    if (! $user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
+        event(new Verified($user));
     }
 
-    return redirect('/?verified=1');
-})->middleware(['auth', 'signed', 'throttle:6,1'])->name('verification.verify');
+    if ((int) Auth::id() === (int) $user->getKey()) {
+        Auth::logout();
+        request()->session()->invalidate();
+        request()->session()->regenerateToken();
+    }
+
+    return redirect('/?verified=1&email='.urlencode($user->getEmailForVerification()));
+})->middleware('throttle:6,1')->name('verification.verify');
