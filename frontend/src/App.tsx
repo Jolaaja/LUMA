@@ -70,6 +70,8 @@ function App() {
   const [noteError, setNoteError] = useState('')
   const [goalError, setGoalError] = useState('')
   const [financeError, setFinanceError] = useState('')
+  const [successToast, setSuccessToast] = useState<{ id: number; message: string } | null>(null)
+  const toastSequence = useRef(0)
   const [query, setQuery] = useState('')
   const [preferences, setPreferences] = useState<Preferences>(readPreferences)
   const [automaticTheme, setAutomaticTheme] = useState<'dark' | 'light'>(getAutomaticTheme)
@@ -84,6 +86,17 @@ function App() {
   const [draft, setDraft] = useState<Draft>(blank)
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  function announceSuccess(message: string) {
+    toastSequence.current += 1
+    setSuccessToast({ id: toastSequence.current, message })
+  }
+
+  useEffect(() => {
+    if (!successToast) { return }
+    const timeout = window.setTimeout(() => setSuccessToast(null), 3600)
+    return () => window.clearTimeout(timeout)
+  }, [successToast])
 
   async function initializeAuthentication() {
     try {
@@ -294,6 +307,7 @@ function App() {
       const saved: Task = await response.json()
       setTasks(current => editing ? current.map(task => task.id === saved.id ? saved : task) : [saved, ...current])
       setShowForm(false)
+      announceSuccess(editing ? 'Task updated.' : 'Task added.')
     } catch { setError('Could not save your task. Please check the API and try again.') }
     finally { setSaving(false) }
   }
@@ -301,11 +315,11 @@ function App() {
     try {
       const response = await apiFetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...task, schedule_time: task.schedule_time?.slice(0, 5) || null, completed: !task.completed }) })
       if (!response.ok) throw new Error()
-      const updated: Task = await response.json(); setTasks(current => current.map(item => item.id === task.id ? updated : item))
+      const updated: Task = await response.json(); setTasks(current => current.map(item => item.id === task.id ? updated : item)); announceSuccess(updated.completed ? 'Task completed.' : 'Task reopened.')
     } catch { setError('Could not update that task.') }
   }
   async function deleteTask(task: Task) {
-    try { const response = await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTasks(current => current.filter(item => item.id !== task.id)) }
+    try { const response = await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTasks(current => current.filter(item => item.id !== task.id)); announceSuccess('Task deleted.') }
     catch { setError('Could not delete that task.') }
   }
   async function saveHabit(draft: HabitDraft, habit: Habit | null): Promise<boolean> {
@@ -315,6 +329,7 @@ function App() {
       if (!response.ok) throw new Error()
       const saved: Habit = await response.json()
       setHabits(current => habit ? current.map(item => item.id === saved.id ? saved : item) : [...current, saved])
+      announceSuccess(habit ? 'Habit updated.' : 'Habit added.')
       return true
     } catch { setHabitError('Could not save that habit. Please try again.'); return false }
   }
@@ -324,6 +339,7 @@ function App() {
       const response = await apiFetch(`/api/habits/${habit.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setHabits(current => current.filter(item => item.id !== habit.id))
+      announceSuccess('Habit deleted.')
     } catch { setHabitError('Could not delete that habit.') }
   }
   async function toggleHabit(habit: Habit, date: string) {
@@ -337,6 +353,7 @@ function App() {
       if (!response.ok) throw new Error()
       const checkIn: HabitCheckIn | null = existing ? null : await response.json()
       setHabits(current => current.map(item => item.id !== habit.id ? item : { ...item, check_ins: existing ? item.check_ins.filter(entry => entry.completed_on !== date) : [...item.check_ins, checkIn!] }))
+      announceSuccess(existing ? 'Habit check-in removed.' : 'Habit checked in.')
     } catch { setHabitError('Could not update that check-in.') }
   }
   async function saveNote(draft: NoteDraft, note: Note | null): Promise<Note | null> {
@@ -346,6 +363,7 @@ function App() {
       if (!response.ok) throw new Error()
       const saved: Note = await response.json()
       setNotes(current => note ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      announceSuccess(note ? 'Note saved.' : 'Note created.')
       return saved
     } catch { setNoteError('Could not save that note. Please try again.'); return null }
   }
@@ -358,6 +376,7 @@ function App() {
       const response = await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setNotes(current => current.filter(item => item.id !== note.id))
+      announceSuccess('Note deleted.')
     } catch { setNoteError('Could not delete that note.') }
   }
   async function saveGoal(draft: GoalDraft, goal: Goal | null): Promise<Goal | null> {
@@ -367,6 +386,7 @@ function App() {
       if (!response.ok) throw new Error()
       const saved: Goal = await response.json()
       setGoals(current => goal ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      announceSuccess(goal ? 'Goal updated.' : 'Goal created.')
       return saved
     } catch { setGoalError('Could not save that goal. Check the date fields and try again.'); return null }
   }
@@ -376,6 +396,7 @@ function App() {
       const response = await apiFetch(`/api/goals/${goal.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setGoals(current => current.filter(item => item.id !== goal.id))
+      announceSuccess('Goal deleted.')
     } catch { setGoalError('Could not delete that goal.') }
   }
   async function saveMilestone(goal: Goal, title: string): Promise<boolean> {
@@ -384,6 +405,7 @@ function App() {
       if (!response.ok) throw new Error()
       const milestone: Milestone = await response.json()
       setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: [...item.milestones, milestone] } : item))
+      announceSuccess('Milestone added.')
       return true
     } catch { setGoalError('Could not add that milestone.'); return false }
   }
@@ -393,6 +415,7 @@ function App() {
       if (!response.ok) throw new Error()
       const updated: Milestone = await response.json()
       setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: item.milestones.map(entry => entry.id === updated.id ? updated : entry) } : item))
+      announceSuccess(updated.completed ? 'Milestone completed.' : 'Milestone reopened.')
     } catch { setGoalError('Could not update that milestone.') }
   }
   async function deleteMilestone(goal: Goal, milestone: Milestone) {
@@ -400,6 +423,7 @@ function App() {
       const response = await apiFetch(`/api/goals/${goal.id}/milestones/${milestone.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error()
       setGoals(current => current.map(item => item.id === goal.id ? { ...item, milestones: item.milestones.filter(entry => entry.id !== milestone.id) } : item))
+      announceSuccess('Milestone removed.')
     } catch { setGoalError('Could not remove that milestone.') }
   }
   async function saveTransaction(draft: TransactionDraft, transaction: MoneyTransaction | null): Promise<MoneyTransaction | null> {
@@ -409,12 +433,13 @@ function App() {
       if (!response.ok) throw new Error()
       const saved: MoneyTransaction = await response.json()
       setTransactions(current => transaction ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      announceSuccess(transaction ? 'Transaction updated.' : 'Transaction recorded.')
       return saved
     } catch { setFinanceError('Could not save that transaction. Check the amount and try again.'); return null }
   }
   async function deleteTransaction(transaction: MoneyTransaction) {
     if (!window.confirm(`Delete this ${transaction.type}?`)) return
-    try { const response = await apiFetch(`/api/transactions/${transaction.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTransactions(current => current.filter(item => item.id !== transaction.id)) }
+    try { const response = await apiFetch(`/api/transactions/${transaction.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setTransactions(current => current.filter(item => item.id !== transaction.id)); announceSuccess('Transaction deleted.') }
     catch { setFinanceError('Could not delete that transaction.') }
   }
   async function saveBudget(draft: BudgetDraft, budget: Budget | null): Promise<Budget | null> {
@@ -424,12 +449,13 @@ function App() {
       if (!response.ok) throw new Error()
       const saved: Budget = await response.json()
       setBudgets(current => current.some(item => item.id === saved.id) ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current])
+      announceSuccess(budget ? 'Budget updated.' : 'Budget added.')
       return saved
     } catch { setFinanceError('Could not save that budget. Check the amount and try again.'); return null }
   }
   async function deleteBudget(budget: Budget) {
     if (!window.confirm(`Delete the ${budget.category} budget?`)) return
-    try { const response = await apiFetch(`/api/budgets/${budget.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setBudgets(current => current.filter(item => item.id !== budget.id)) }
+    try { const response = await apiFetch(`/api/budgets/${budget.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error(); setBudgets(current => current.filter(item => item.id !== budget.id)); announceSuccess('Budget deleted.') }
     catch { setFinanceError('Could not delete that budget.') }
   }
 
@@ -486,6 +512,7 @@ function App() {
         </>}
       </div>
     </main>
+    {successToast && <div key={successToast.id} className="success-toast" role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true">✓</span>{successToast.message}<button onClick={() => setSuccessToast(null)} aria-label="Dismiss notification">×</button></div>}
     {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><label className="field-label">Reminder (optional)<input type="datetime-local" value={draft.reminder_at} onChange={e => setDraft({ ...draft, reminder_at: e.target.value })}/><small>Alerts appear while LUMA is open.</small></label><div className="field-row schedule-row"><label className="field-label">Schedule date<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">Start time<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">Duration<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>1.5 hours</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
         {searchOpen && <div className="command-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}><section className="command-palette"><div className="command-search"><span>⌕</span><input autoFocus value={query} onChange={event => { setQuery(event.target.value); setSearchIndex(0) }} placeholder="Search tasks, notes, goals, transactions…"/><kbd>ESC</kbd></div><div className="command-results">{searchResults.length ? searchResults.map((result, index) => <button className={`command-result ${searchIndex === index ? 'active' : ''}`} key={`${result.view}-${result.title}-${index}`} onMouseEnter={() => setSearchIndex(index)} onClick={() => selectSearchResult(result)}><span className="command-result-icon">{result.action ? '＋' : result.view === 'today' || result.view === 'all' ? '☷' : result.view === 'notes' ? '▤' : result.view === 'goals' ? '↗' : 'Rp'}</span><span><strong>{result.title}</strong><small>{result.detail}</small></span><span className="command-enter">↵</span></button>) : <div className="command-empty">No matching items yet.</div>}</div><div className="command-footer"><span>↑↓ Navigate</span><span>↵ Open</span><span>Esc Close</span></div></section></div>}
   </div>
