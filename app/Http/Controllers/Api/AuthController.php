@@ -34,7 +34,7 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return response()->json(['user' => $user], 201);
+        return response()->json(['user' => $user, 'mail_debug' => app()->environment('local') && config('mail.default') === 'log'], 201);
     }
 
     public function login(Request $request): JsonResponse
@@ -57,12 +57,12 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return response()->json(['user' => $request->user()]);
+        return response()->json(['user' => $request->user(), 'mail_debug' => app()->environment('local') && config('mail.default') === 'log']);
     }
 
     public function user(Request $request): JsonResponse
     {
-        return response()->json(['user' => $request->user()]);
+        return response()->json(['user' => $request->user(), 'mail_debug' => app()->environment('local') && config('mail.default') === 'log']);
     }
 
     public function resendVerification(Request $request): JsonResponse
@@ -73,7 +73,7 @@ class AuthController extends Controller
 
         $request->user()->sendEmailVerificationNotification();
 
-        return response()->json(['message' => 'A verification link has been sent.']);
+        return response()->json(['message' => 'A verification link has been sent.', 'mail_debug' => app()->environment('local') && config('mail.default') === 'log']);
     }
 
     public function sendPasswordResetLink(Request $request): JsonResponse

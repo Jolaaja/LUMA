@@ -1,4 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root{font-family:'DM Sans',sans-serif;color:#e8e7e5;background:#101010;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;font-optical-sizing:auto;font-weight:400}*{box-sizing:border-box}html{min-width:320px;overflow-x:hidden}body{margin:0;min-width:320px;min-height:100vh;overflow-x:hidden}button,input,textarea,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #b3a995;outline-offset:2px}::selection{background:#897f6c;color:#fff}
+
+html:lang(zh-CN),html:lang(zh-CN) body,html:lang(zh-CN) button,html:lang(zh-CN) input,html:lang(zh-CN) textarea,html:lang(zh-CN) select{font-family:'DM Sans','Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif}
 :root{--luma-canvas:#101010;--luma-sidebar:#0c0c0d;--luma-surface:#151514;--luma-surface-raised:#1c1c1a;--luma-border:#292825;--luma-copy:#e8e7e5;--luma-muted:#85837e;--luma-accent:#d4cbbb;--luma-accent-ink:#24221e;--luma-radius-control:6px;--luma-radius-card:8px}
 .theme-light.shell{--luma-canvas:#f3f2ef;--luma-sidebar:#faf9f7;--luma-surface:#fff;--luma-surface-raised:#f1f0ec;--luma-border:#e5e2dc;--luma-copy:#393730;--luma-muted:#77746d}
