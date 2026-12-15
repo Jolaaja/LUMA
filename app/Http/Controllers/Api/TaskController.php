@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Task;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TaskController extends Controller
 {
@@ -24,6 +25,16 @@ class TaskController extends Controller
     public function update(Request $request, Task $task): JsonResponse
     {
         $validated = $this->validated($request);
+        if (array_key_exists('reminder_at', $validated)) {
+            $currentReminder = $task->reminder_at?->getTimestamp();
+            $nextReminder = $validated['reminder_at'] === null
+                ? null
+                : strtotime($validated['reminder_at']);
+
+            if ($currentReminder !== $nextReminder) {
+                DB::table('task_reminder_deliveries')->where('task_id', $task->id)->delete();
+            }
+        }
         if (array_key_exists('completed', $validated)) {
             $task->completed_at = $validated['completed']
                 ? ($task->completed ? $task->completed_at : now())

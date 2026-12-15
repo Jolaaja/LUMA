@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\HabitCheckInController;
 use App\Http\Controllers\Api\HabitController;
 use App\Http\Controllers\Api\MilestoneController;
 use App\Http\Controllers\Api\NoteController;
+use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TransactionController;
 use Illuminate\Http\Request;
@@ -24,6 +25,10 @@ Route::middleware('web')->prefix('auth')->group(function (): void {
 });
 
 Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
+    Route::get('push/vapid-public-key', [PushSubscriptionController::class, 'publicKey']);
+    Route::post('push/subscriptions', [PushSubscriptionController::class, 'store'])->middleware('throttle:10,1');
+    Route::delete('push/subscriptions', [PushSubscriptionController::class, 'destroy'])->middleware('throttle:10,1');
+    Route::post('push/test', [PushSubscriptionController::class, 'sendTest'])->middleware('throttle:3,1');
     Route::apiResource('tasks', TaskController::class)->except('show');
     Route::apiResource('habits', HabitController::class)->except('show');
     Route::post('habits/{habit}/check-ins', [HabitCheckInController::class, 'store']);

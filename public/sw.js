@@ -78,6 +78,8 @@ self.addEventListener('push', event => {
     badge: '/luma-icon.svg',
     tag: payload.tag || 'luma-reminder',
     data: { url: payload.url || '/' },
+    silent: false,
+    vibrate: [120, 70, 120],
     renotify: false,
   }
 

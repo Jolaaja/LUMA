@@ -97,12 +97,23 @@ const longDate = (key: string) => fromDateKey(key).toLocaleDateString(getLocale(
 const dayNumber = (key: string) => fromDateKey(key).getDate()
 const fmt = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' }) : 'No date'
 const localDateTimeValue = (value: string | null) => { if (!value) { return '' } const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
+function decodeVapidKey(value: string): Uint8Array<ArrayBuffer> {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = window.atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='))
+  const key = new Uint8Array(new ArrayBuffer(binary.length))
+  for (let index = 0; index < binary.length; index++) key[index] = binary.charCodeAt(index)
+  return key
+}
 
 function App() {
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [appInstalled, setAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone)))
   const [authState, setAuthState] = useState<'checking' | 'guest' | 'unverified' | 'authenticated'>('checking')
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushMessage, setPushMessage] = useState('')
+  const [pushError, setPushError] = useState('')
   const [verificationEmail, setVerificationEmail] = useState('')
   const [mailDebug, setMailDebug] = useState(false)
   const [verificationUrl, setVerificationUrl] = useState('')
@@ -241,6 +252,7 @@ function App() {
   }
 
   async function signOut() {
+    if (pushEnabled) await disablePushReminders()
     try { await apiFetch('/api/auth/logout', { method: 'POST' }) } catch { /* Clear local state even if the connection drops. */ }
     csrfToken = ''
     setAuthUser(null)
@@ -251,6 +263,37 @@ function App() {
   }
 
   useEffect(() => { void initializeAuthentication() }, [])
+
+  useEffect(() => {
+    if (authState !== 'authenticated' || !authUser || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      setPushEnabled(false)
+      return
+    }
+
+    let cancelled = false
+    void navigator.serviceWorker.ready.then(async registration => {
+      const subscription = await registration.pushManager.getSubscription()
+      if (!subscription || cancelled) {
+        setPushEnabled(false)
+        return
+      }
+
+      const response = await apiFetch('/api/push/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(subscription.toJSON()),
+      })
+      if (!response.ok) throw new Error('Could not reconnect push reminders to this account.')
+      if (!cancelled) setPushEnabled(true)
+    }).catch(reason => {
+      if (!cancelled) {
+        setPushEnabled(false)
+        setPushError(reason instanceof Error ? reason.message : 'Could not check push reminders.')
+      }
+    })
+
+    return () => { cancelled = true }
+  }, [authState, authUser?.id])
 
   function updatePreferences(next: Preferences) {
     setPreferences(next)
@@ -272,28 +315,91 @@ function App() {
     localStorage.setItem('luma:preferences', JSON.stringify(preferences))
   }, [preferences, resolvedTheme])
 
-  useEffect(() => {
-    if (!preferences.remindersEnabled || !authUser || typeof Notification === 'undefined' || Notification.permission !== 'granted') { return }
-    const storageKey = `luma:reminders:${authUser.id}`
-    const checkReminders = () => {
-      const now = Date.now()
-      let notified: string[] = []
-      try { notified = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { notified = [] }
-      const notifiedSet = new Set(notified)
-      tasks.forEach(task => {
-        const notificationKey = `${task.id}:${task.reminder_at}`
-        if (!task.completed && task.reminder_at && now >= new Date(task.reminder_at).getTime() && now - new Date(task.reminder_at).getTime() < 90_000 && !notifiedSet.has(notificationKey)) {
-          const notification = new Notification('LUMA reminder', { body: task.title, icon: '/app/favicon.svg' })
-          notification.onclick = () => { window.focus(); notification.close() }
-          notifiedSet.add(notificationKey)
-        }
+  async function enablePushReminders(): Promise<void> {
+    setPushBusy(true)
+    setPushMessage('')
+    setPushError('')
+
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') {
+        throw new Error('Push notifications are not supported by this browser.')
+      }
+      if (Notification.permission === 'denied') {
+        throw new Error('Notifications are blocked for this site. Allow them in your browser settings, then try again.')
+      }
+
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+      if (permission !== 'granted') throw new Error('Allow notifications to turn on task reminders.')
+
+      const keyResponse = await apiFetch('/api/push/vapid-public-key')
+      const keyData: { public_key?: string; message?: string } = await keyResponse.json()
+      if (!keyResponse.ok || !keyData.public_key) throw new Error(keyData.message || 'Push keys are not configured on the server.')
+
+      const registration = await navigator.serviceWorker.ready
+      const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidKey(keyData.public_key),
       })
-      localStorage.setItem(storageKey, JSON.stringify([...notifiedSet]))
+      const response = await apiFetch('/api/push/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(subscription.toJSON()),
+      })
+      const data: { message?: string } = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.message || 'Could not save this device for push reminders.')
+
+      setPushEnabled(true)
+      setPushMessage('Push reminders are enabled for this device. Send a test notification to check your device sound settings.')
+      updatePreferences({ ...preferences, remindersEnabled: true })
+    } catch (reason) {
+      setPushError(reason instanceof Error ? reason.message : 'Could not enable push reminders.')
+    } finally {
+      setPushBusy(false)
     }
-    checkReminders()
-    const interval = window.setInterval(checkReminders, 30_000)
-    return () => window.clearInterval(interval)
-  }, [preferences.remindersEnabled, authUser, tasks])
+  }
+
+  async function disablePushReminders(): Promise<void> {
+    setPushBusy(true)
+    setPushMessage('')
+    setPushError('')
+
+    try {
+      const registration = await navigator.serviceWorker.ready
+      const subscription = await registration.pushManager.getSubscription()
+      if (subscription) {
+        const response = await apiFetch('/api/push/subscriptions', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+        })
+        if (!response.ok) throw new Error('Could not remove this device from push reminders.')
+        await subscription.unsubscribe()
+      }
+      setPushEnabled(false)
+      updatePreferences({ ...preferences, remindersEnabled: false })
+      setPushMessage('Push reminders are off for this device.')
+    } catch (reason) {
+      setPushError(reason instanceof Error ? reason.message : 'Could not turn off push reminders.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function sendPushTest(): Promise<void> {
+    setPushBusy(true)
+    setPushMessage('')
+    setPushError('')
+    try {
+      const response = await apiFetch('/api/push/test', { method: 'POST' })
+      const data: { message?: string } = await response.json()
+      if (!response.ok) throw new Error(data.message || 'Test notification could not be sent.')
+      setPushMessage(data.message || 'Test notification sent.')
+    } catch (reason) {
+      setPushError(reason instanceof Error ? reason.message : 'Test notification could not be sent.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   async function loadTasks() {
     setLoading(true); setError('')
@@ -658,7 +764,7 @@ function App() {
         {error && view !== 'overview' && view !== 'planner' && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadTasks()}>Retry</button></div>}
         {view === 'overview' && overviewError && <div className="error-banner" role="alert"><span>{overviewError}</span><button onClick={() => void retryOverview()}>Retry</button></div>}
         {view === 'overview' && showOnboarding && authUser && <OnboardingCard tasks={tasks} habits={habits} goals={goals} onCreateTask={startCreate} onNavigate={setView} onDismiss={() => { localStorage.setItem(`luma:onboarding:${authUser.id}`, 'done'); setShowOnboarding(false) }} />}
-        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} /> : <>
+        {view === 'overview' ? <OverviewView tasks={tasks} habits={habits} goals={goals} transactions={transactions} currency={preferences.currency} loading={overviewLoading} dataError={Boolean(overviewError)} onRetry={retryOverview} onCreate={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} onNavigate={setView} /> : view === 'planner' ? <PlannerView tasks={tasks} loading={loading} error={error} onRetry={loadTasks} selectedDate={selectedDate} query={query} weekStartsOn={preferences.weekStartsOn} onSelectDate={setSelectedDate} onMoveWeek={amount => setSelectedDate(date => moveDate(date, amount * 7))} onCreate={startCreate} onCreateAt={startCreate} onToggle={toggleTask} onEdit={startEdit} onDelete={deleteTask} /> : view === 'habits' ? <HabitsView habits={habits.filter(habit => habit.title.toLowerCase().includes(query.toLowerCase()))} loading={habitLoading} error={habitError} onRetry={loadHabits} onSave={saveHabit} onToggle={toggleHabit} onDelete={deleteHabit} weekStartsOn={preferences.weekStartsOn} /> : view === 'notes' ? <NotesView notes={notes.filter(note => `${note.title} ${note.content || ''} ${note.category || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()))} loading={noteLoading} error={noteError} onRetry={loadNotes} onSave={saveNote} onUpdate={updateNote} onDelete={deleteNote} /> : view === 'goals' ? <GoalsView goals={goals.filter(goal => `${goal.title} ${goal.description || ''} ${goal.category || ''}`.toLowerCase().includes(query.toLowerCase()))} loading={goalLoading} error={goalError} onRetry={loadGoals} onSave={saveGoal} onDelete={deleteGoal} onSaveMilestone={saveMilestone} onToggleMilestone={toggleMilestone} onDeleteMilestone={deleteMilestone} /> : view === 'finance' ? <FinanceView transactions={transactions} budgets={budgets} query={query} loading={financeLoading} error={financeError} onRetry={loadFinance} onSaveTransaction={saveTransaction} onDeleteTransaction={deleteTransaction} onSaveBudget={saveBudget} onDeleteBudget={deleteBudget} /> : view === 'insights' ? <InsightsView tasks={tasks} habits={habits} goals={goals} transactions={transactions} budgets={budgets} weekStartsOn={preferences.weekStartsOn} /> : view === 'settings' ? <SettingsView preferences={preferences} onChange={updatePreferences} data={{ tasks, habits, notes, goals, transactions, budgets }} canInstall={Boolean(installPrompt)} appInstalled={appInstalled} onInstall={() => void installApp()} pushEnabled={pushEnabled} pushBusy={pushBusy} pushMessage={pushMessage} pushError={pushError} onEnablePush={() => void enablePushReminders()} onDisablePush={() => void disablePushReminders()} onTestPush={() => void sendPushTest()} /> : <>
         <section className="welcome"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting}, <span>{tr('let’s make today count.')}</span></h1><p>{tr('A little clarity goes a long way.')}</p></div><button className="primary-button" onClick={() => startCreate()}><span>＋</span> {tr('New task')}</button></section>
         <section className="day-summary"><div className="summary-copy"><span className="summary-icon">✳</span><div><strong>{completeCount === 0 ? 'A fresh start.' : `${completeCount} ${completeCount === 1 ? 'task' : 'tasks'} complete today.`}</strong><span>{tasks.filter(t => !t.completed && (!t.due_date || t.due_date <= today())).length} things on your plate today</span></div></div><div className="progress-wrap"><div className="progress-track"><span style={{ width: `${tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%` }} /></div><span>{tasks.filter(t => t.due_date === today()).length ? Math.round(completeCount / tasks.filter(t => t.due_date === today()).length * 100) : 0}%</span></div></section>
         <section className="task-section"><div className="section-heading"><div><h2>{view === 'today' ? 'Today’s focus' : 'All tasks'} <span className="count-pill">{openTasks.length}</span></h2><p>{view === 'today' ? 'The important things, in one place.' : 'Everything you’re keeping track of.'}</p></div><button className="text-button" onClick={() => startCreate()}>＋ Add task</button></div>
@@ -673,7 +779,7 @@ function App() {
       </div>
     </main>
     {successToast && <div key={successToast.id} className="success-toast" role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true">✓</span>{successToast.message}<button onClick={() => setSuccessToast(null)} aria-label="Dismiss notification">×</button></div>}
-    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><label className="field-label">Reminder (optional)<input type="datetime-local" value={draft.reminder_at} onChange={e => setDraft({ ...draft, reminder_at: e.target.value })}/><small>Alerts appear while LUMA is open.</small></label><div className="field-row schedule-row"><label className="field-label">Schedule date<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">Start time<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">Duration<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>1.5 hours</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
+    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : 'What’s on your mind?'}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><label className="field-label">Task title<input autoFocus required maxLength={180} placeholder="e.g. Prepare the project brief" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">A little context <textarea rows={3} placeholder="Add a note (optional)" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">Due date<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">Priority<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div><label className="field-label">Reminder (optional)<input type="datetime-local" value={draft.reminder_at} onChange={e => setDraft({ ...draft, reminder_at: e.target.value })}/><small>Enable push reminders in Settings to receive it while LUMA is closed.</small></label><div className="field-row schedule-row"><label className="field-label">Schedule date<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">Start time<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">Duration<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>30 min</option><option value={60}>1 hour</option><option value={90}>1.5 hours</option><option value={120}>2 hours</option><option value={180}>3 hours</option></select></label></div><div className="modal-footer"><span>Saved to your workspace</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
         {searchOpen && <div className="command-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}><section className="command-palette"><div className="command-search"><span>⌕</span><input autoFocus value={query} onChange={event => { setQuery(event.target.value); setSearchIndex(0) }} placeholder="Search tasks, notes, goals, transactions…"/><kbd>ESC</kbd></div><div className="command-results">{searchResults.length ? searchResults.map((result, index) => <button className={`command-result ${searchIndex === index ? 'active' : ''}`} key={`${result.view}-${result.title}-${index}`} onMouseEnter={() => setSearchIndex(index)} onClick={() => selectSearchResult(result)}><span className="command-result-icon">{result.action ? '＋' : result.view === 'today' || result.view === 'all' ? '☷' : result.view === 'notes' ? '▤' : result.view === 'goals' ? '↗' : 'Rp'}</span><span><strong>{result.title}</strong><small>{result.detail}</small></span><span className="command-enter">↵</span></button>) : <div className="command-empty">No matching items yet.</div>}</div><div className="command-footer"><span>↑↓ Navigate</span><span>↵ Open</span><span>Esc Close</span></div></section></div>}
   </div>
 }
@@ -972,7 +1078,32 @@ function OverviewView({ tasks, habits, goals, transactions, currency, loading, d
   </>
 }
 
-function SettingsView({ preferences, onChange, data, canInstall, appInstalled, onInstall }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] }; canInstall: boolean; appInstalled: boolean; onInstall: () => void }) {
+const pushStrings: Record<InterfaceLanguage, Record<string, string>> = {
+  en: { description: 'Get task reminders even while LUMA is closed. Sound follows your device notification settings.', enable: 'Enable push reminders', disable: 'Turn off push reminders', test: 'Send test notification', unsupported: 'This browser does not support background push notifications.', installFirst: 'On iPhone or iPad, add LUMA to your Home Screen and open it there before enabling notifications.', denied: 'Notifications are blocked. Allow them in your browser or device settings, then try again.', connected: 'Push reminders are enabled for this device.', sent: 'Test notification sent. Check this device’s notification sound and volume settings.' },
+  id: { description: 'Terima pengingat tugas meskipun LUMA tertutup. Bunyi mengikuti pengaturan notifikasi perangkatmu.', enable: 'Aktifkan pengingat push', disable: 'Matikan pengingat push', test: 'Kirim notifikasi percobaan', unsupported: 'Browser ini tidak mendukung notifikasi push di latar belakang.', installFirst: 'Di iPhone atau iPad, tambahkan LUMA ke Layar Utama dan buka dari sana sebelum mengaktifkan notifikasi.', denied: 'Notifikasi diblokir. Izinkan melalui pengaturan browser atau perangkat, lalu coba lagi.', connected: 'Pengingat push aktif di perangkat ini.', sent: 'Notifikasi percobaan dikirim. Periksa suara dan volume notifikasi perangkat ini.' },
+  es: { description: 'Recibe recordatorios aunque LUMA esté cerrada. El sonido depende de los ajustes del dispositivo.', enable: 'Activar recordatorios push', disable: 'Desactivar recordatorios push', test: 'Enviar notificación de prueba', unsupported: 'Este navegador no admite notificaciones push en segundo plano.', installFirst: 'En iPhone o iPad, añade LUMA a la pantalla de inicio y ábrela desde allí antes de activar las notificaciones.', denied: 'Las notificaciones están bloqueadas. Permítelas en los ajustes del navegador o del dispositivo.', connected: 'Los recordatorios push están activos en este dispositivo.', sent: 'Notificación de prueba enviada. Revisa el sonido y el volumen de este dispositivo.' },
+  zh: { description: '即使 LUMA 已关闭，也能收到任务提醒。声音由设备通知设置控制。', enable: '开启推送提醒', disable: '关闭推送提醒', test: '发送测试通知', unsupported: '此浏览器不支持后台推送通知。', installFirst: '在 iPhone 或 iPad 上，请先将 LUMA 添加到主屏幕并从图标打开，再启用通知。', denied: '通知权限已被阻止。请在浏览器或设备设置中允许通知后重试。', connected: '此设备已启用推送提醒。', sent: '测试通知已发送。请检查此设备的通知声音和音量设置。' },
+}
+const pushTr = (key: string) => pushStrings[readPreferences().language][key] ?? key
+
+function PushReminderSettings({ enabled, busy, message, error, onEnable, onDisable, onTest }: { enabled: boolean; busy: boolean; message: string; error: string; onEnable: () => void; onDisable: () => void; onTest: () => void }) {
+  const supported = typeof Notification !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window
+  const denied = supported && Notification.permission === 'denied'
+  const iosNeedsInstall = /iPhone|iPad|iPod/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches && !('standalone' in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone))
+
+  return <>
+    <div className="settings-card-heading"><span className="settings-symbol">◷</span><div><strong>{tr('Task reminders')}</strong><small>{pushTr('description')}</small></div></div>
+    {!supported ? <p className="settings-hint">{pushTr('unsupported')}</p> : <>
+      {iosNeedsInstall && <p className="settings-hint">{pushTr('installFirst')}</p>}
+      <div className="push-actions"><button className="secondary-button" disabled={busy || ((denied || iosNeedsInstall) && !enabled)} onClick={enabled ? onDisable : onEnable}>{busy ? tr('Please wait…') : pushTr(enabled ? 'disable' : 'enable')}</button>{enabled && <button className="text-button push-test-button" disabled={busy} onClick={onTest}>{pushTr('test')}</button>}</div>
+      {denied && <p className="settings-hint">{pushTr('denied')}</p>}
+    </>}
+    {message && <p className="push-feedback" role="status">{message}</p>}
+    {error && <p className="push-feedback push-error" role="alert">{error}</p>}
+  </>
+}
+
+function SettingsView({ preferences, onChange, data, canInstall, appInstalled, onInstall, pushEnabled, pushBusy, pushMessage, pushError, onEnablePush, onDisablePush, onTestPush }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] }; canInstall: boolean; appInstalled: boolean; onInstall: () => void; pushEnabled: boolean; pushBusy: boolean; pushMessage: string; pushError: string; onEnablePush: () => void; onDisablePush: () => void; onTestPush: () => void }) {
   function exportData() {
     const file = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...data }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(file)
@@ -987,7 +1118,7 @@ function SettingsView({ preferences, onChange, data, canInstall, appInstalled, o
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>{tr('Calendar rhythm')}</strong><small>{tr('Choose which day begins your week.')}</small></div></div><label className="settings-field">{tr('Week starts on')}<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>{tr('Monday')}</option><option value={0}>{tr('Sunday')}</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">文</span><div><strong>{tr('Language')}</strong><small>{tr('Choose the language used across LUMA.')}</small></div></div><label className="settings-field">{tr('Interface language')}<select value={preferences.language} onChange={event => { const language = event.target.value as InterfaceLanguage; onChange({ ...preferences, language, locale: languageLocales[language] }) }}><option value="en">English</option><option value="id">Bahasa Indonesia</option><option value="es">Español</option><option value="zh">简体中文</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◎</span><div><strong>{tr('Regional format')}</strong><small>{tr('Set how dates and times are displayed.')}</small></div></div><label className="settings-field">{tr('Format')}<select value={preferences.locale} onChange={event => onChange({ ...preferences, locale: event.target.value as Preferences['locale'] })}><option value="id-ID">Indonesia (DD/MM/YYYY)</option><option value="en-US">United States (MM/DD/YYYY)</option><option value="es-ES">Spain (DD/MM/YYYY)</option><option value="zh-CN">China (YYYY/MM/DD)</option></select></label></article>
-      <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◷</span><div><strong>{tr('Task reminders')}</strong><small>{tr('Receive browser alerts for task reminders while LUMA is open.')}</small></div></div><button className="secondary-button" disabled={typeof Notification === 'undefined' || (!preferences.remindersEnabled && Notification.permission === 'denied')} onClick={async () => { if (preferences.remindersEnabled) { onChange({ ...preferences, remindersEnabled: false }); return } if (typeof Notification !== 'undefined' && await Notification.requestPermission() === 'granted') { onChange({ ...preferences, remindersEnabled: true }) } }}>{preferences.remindersEnabled ? tr('Turn reminders off') : tr('Enable browser reminders')}</button>{typeof Notification !== 'undefined' && Notification.permission === 'denied' && <p className="settings-hint">{tr('Allow notifications for this site in your browser settings first.')}</p>}</article>
+      <article className="settings-card"><PushReminderSettings enabled={pushEnabled} busy={pushBusy} message={pushMessage} error={pushError} onEnable={onEnablePush} onDisable={onDisablePush} onTest={onTestPush}/></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>{tr('Currency display')}</strong><small>{tr('Set how finance amounts are shown.')}</small></div></div><label className="settings-field">{tr('Currency')}<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">{tr('Indonesian Rupiah (IDR)')}</option><option value="USD">{tr('US Dollar (USD)')}</option></select></label><p className="settings-hint">{tr('Changing this label does not convert stored amounts.')}</p></article>
       <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>{tr('Your data, in your hands')}</strong><small>{tr('Download the records currently in your LUMA database.')}</small></div></div><button className="secondary-button" onClick={exportData}>{tr('Export data as JSON')}</button></article>
     </section>
