@@ -1,2 +1,4 @@
 User-agent: *
 Disallow:
+
+Sitemap: https://lumalifeos.my.id/sitemap.xml
