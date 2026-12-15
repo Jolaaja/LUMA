@@ -14,6 +14,7 @@ class ExampleTest extends TestCase
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        $this->assertFileExists(public_path('app/index.html'));
+        $response->assertOk();
     }
 }

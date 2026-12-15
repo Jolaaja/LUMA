@@ -10,15 +10,17 @@ use Illuminate\Support\Facades\URL;
 Route::get('/', function () {
     $appEntry = public_path('app/index.html');
 
-    if (file_exists($appEntry)) {
-        return response()->file($appEntry);
-    }
+    abort_unless(file_exists($appEntry), 503, 'LUMA frontend build is missing.');
 
-    return view('welcome');
+    return response()->file($appEntry);
 });
 
 Route::get('/reset-password/{token}', function () {
-    return response()->file(public_path('app/index.html'));
+    $appEntry = public_path('app/index.html');
+
+    abort_unless(file_exists($appEntry), 503, 'LUMA frontend build is missing.');
+
+    return response()->file($appEntry);
 })->middleware('guest')->name('password.reset');
 
 Route::get('/email/verify/{id}/{hash}', function (string $id, string $hash) {
