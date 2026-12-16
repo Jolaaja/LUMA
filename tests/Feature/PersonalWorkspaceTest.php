@@ -77,6 +77,143 @@ class PersonalWorkspaceTest extends TestCase
         $this->assertDatabaseCount('habit_check_ins', 0);
     }
 
+    public function test_verified_user_can_manage_notes_and_note_validation_rejects_invalid_tags(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+
+        $this->postJson('/api/notes', ['title' => str_repeat('x', 181)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('title');
+
+        $note = $this->postJson('/api/notes', [
+            'title' => 'Ideas for the week',
+            'content' => 'Keep it simple.',
+            'tags' => ['planning', 'personal'],
+            'pinned' => true,
+            'favorite' => true,
+        ])->assertCreated()->assertJsonPath('pinned', true)->json();
+
+        $this->assertDatabaseHas('notes', [
+            'id' => $note['id'],
+            'user_id' => $user->id,
+            'title' => 'Ideas for the week',
+            'favorite' => true,
+        ]);
+
+        $this->putJson("/api/notes/{$note['id']}", [
+            'title' => 'Weekly ideas',
+            'content' => 'Updated note.',
+            'tags' => ['weekly'],
+            'archived' => true,
+        ])->assertOk()->assertJsonPath('title', 'Weekly ideas')->assertJsonPath('archived', true);
+
+        $this->deleteJson("/api/notes/{$note['id']}")->assertNoContent();
+        $this->assertDatabaseMissing('notes', ['id' => $note['id']]);
+    }
+
+    public function test_verified_user_can_manage_goals_and_nested_milestones(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+
+        $goal = $this->postJson('/api/goals', [
+            'title' => 'Learn conversational Japanese',
+            'description' => 'Practice a little each week.',
+            'start_date' => '2026-12-01',
+            'deadline' => '2027-03-01',
+            'status' => 'active',
+        ])->assertCreated()->assertJsonPath('status', 'active')->json();
+
+        $milestone = $this->postJson("/api/goals/{$goal['id']}/milestones", [
+            'title' => 'Finish beginner lessons',
+        ])->assertCreated()->assertJsonPath('completed', false)->json();
+
+        $this->putJson("/api/goals/{$goal['id']}/milestones/{$milestone['id']}", [
+            'title' => 'Complete beginner lessons',
+            'completed' => true,
+        ])->assertOk()->assertJsonPath('completed', true);
+
+        $this->putJson("/api/goals/{$goal['id']}", [
+            'title' => 'Learn Japanese',
+            'start_date' => '2026-12-01',
+            'deadline' => '2027-03-01',
+            'status' => 'paused',
+        ])->assertOk()->assertJsonPath('status', 'paused');
+
+        $this->assertDatabaseHas('milestones', ['id' => $milestone['id'], 'goal_id' => $goal['id'], 'completed' => true]);
+        $this->deleteJson("/api/goals/{$goal['id']}/milestones/{$milestone['id']}")->assertNoContent();
+        $this->deleteJson("/api/goals/{$goal['id']}")->assertNoContent();
+        $this->assertDatabaseMissing('goals', ['id' => $goal['id']]);
+        $this->assertDatabaseMissing('milestones', ['id' => $milestone['id']]);
+    }
+
+    public function test_goal_milestone_routes_hide_records_owned_by_another_user(): void
+    {
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $otherUser = User::factory()->create(['email_verified_at' => now()]);
+        $goal = \App\Models\Goal::create([
+            'user_id' => $owner->id,
+            'title' => 'Private goal',
+            'start_date' => '2026-12-01',
+            'status' => 'active',
+        ]);
+        $milestone = $goal->milestones()->create(['title' => 'Private milestone']);
+        $otherGoal = \App\Models\Goal::create([
+            'user_id' => $otherUser->id,
+            'title' => 'Other goal',
+            'start_date' => '2026-12-01',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($otherUser);
+
+        $this->putJson("/api/goals/{$goal->id}/milestones/{$milestone->id}", [
+            'title' => 'Changed',
+            'completed' => true,
+        ])->assertNotFound();
+        $this->deleteJson("/api/goals/{$otherGoal->id}/milestones/{$milestone->id}")->assertNotFound();
+        $this->assertDatabaseHas('milestones', ['id' => $milestone->id, 'title' => 'Private milestone', 'completed' => false]);
+    }
+
+    public function test_budgets_upsert_by_owner_period_and_category_and_validate_amount(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+
+        $this->postJson('/api/budgets', ['period' => '2026-12-01', 'category' => 'Food', 'amount' => 0])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('amount');
+
+        $budget = $this->postJson('/api/budgets', [
+            'period' => '2026-12-01',
+            'category' => 'Food',
+            'amount' => 1000000,
+        ])->assertCreated()->assertJsonPath('amount', '1000000.00')->json();
+
+        $updated = $this->postJson('/api/budgets', [
+            'period' => '2026-12-01',
+            'category' => 'Food',
+            'amount' => 1250000,
+        ])->assertOk()->assertJsonPath('id', $budget['id'])->assertJsonPath('amount', '1250000.00')->json();
+
+        $this->assertDatabaseCount('budgets', 1);
+        $this->assertDatabaseHas('budgets', [
+            'id' => $updated['id'],
+            'user_id' => $user->id,
+            'amount' => '1250000.00',
+        ]);
+
+        $this->putJson("/api/budgets/{$budget['id']}", [
+            'period' => '2026-12-01',
+            'category' => 'Groceries',
+            'amount' => 900000,
+        ])->assertOk()->assertJsonPath('category', 'Groceries');
+
+        $this->deleteJson("/api/budgets/{$budget['id']}")->assertNoContent();
+        $this->assertDatabaseMissing('budgets', ['id' => $budget['id']]);
+    }
+
     public function test_finance_transactions_validate_and_persist_user_owned_records(): void
     {
         $user = User::factory()->create(['email_verified_at' => now()]);

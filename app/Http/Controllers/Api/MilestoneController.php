@@ -14,7 +14,7 @@ class MilestoneController extends Controller
     {
         $validated = $request->validate(['title' => ['required', 'string', 'max:140']]);
 
-        return response()->json($goal->milestones()->create($validated), 201);
+        return response()->json($goal->milestones()->create($validated + ['completed' => false]), 201);
     }
 
     public function update(Request $request, Goal $goal, Milestone $milestone): JsonResponse

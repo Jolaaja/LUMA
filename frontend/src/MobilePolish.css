@@ -1,4 +1,12 @@
 @media (max-width: 760px) {
+  .content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .modal-backdrop {
+    z-index: 30;
+  }
+
   .nav .nav-item:not(.active) {
     font-size: 11px;
   }
