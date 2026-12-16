@@ -6,6 +6,7 @@ import './Account.css'
 import './MobilePolish.css'
 import { SafeMarkdown } from './SafeMarkdown'
 import { calendarMonthGrid, moveCalendarMonth } from './calendar'
+import { playLumaChime, unlockLumaChime, type ChimeTone } from './lumaChime'
 
 type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; reminder_at: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; parent_task_id: number | null; goal_id: number | null; recurrence_series_id: string | null; recurrence_frequency: 'daily' | 'weekly' | 'monthly' | null; recurrence_timezone: string | null; recurrence_occurrence: number | null; subtasks?: Task[]; next_occurrence?: Task | null; created_at?: string }
 type Draft = { title: string; description: string; due_date: string; schedule_date: string; schedule_time: string; reminder_at: string; duration_minutes: number; priority: Task['priority']; parent_task_id: number | null; goal_id: number | null; recurrence_frequency: Task['recurrence_frequency']; recurrence_timezone: string }
@@ -23,10 +24,10 @@ type TransactionDraft = { type: MoneyTransaction['type']; amount: string; catego
 type BudgetDraft = { category: string; period: string; amount: string }
 type SearchResult = { title: string; detail: string; view: 'today' | 'all' | 'notes' | 'goals' | 'finance'; action?: 'task' }
 type InterfaceLanguage = 'en' | 'id' | 'es' | 'zh'
-type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD'; locale: 'id-ID' | 'en-US' | 'es-ES' | 'zh-CN'; language: InterfaceLanguage; remindersEnabled: boolean }
+type Preferences = { displayName: string; theme: 'dark' | 'light' | 'auto'; weekStartsOn: 0 | 1; currency: 'IDR' | 'USD'; locale: 'id-ID' | 'en-US' | 'es-ES' | 'zh-CN'; language: InterfaceLanguage; remindersEnabled: boolean; chimeEnabled: boolean; chimeVolume: number; chimeTone: ChimeTone; browserAlarmNotifications: boolean }
 type AuthUser = { id: number; name: string; email: string; email_verified_at: string | null }
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }> }
-const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR', locale: 'en-US', language: 'en', remindersEnabled: false }
+const defaultPreferences: Preferences = { displayName: 'Your workspace', theme: 'dark', weekStartsOn: 1, currency: 'IDR', locale: 'en-US', language: 'en', remindersEnabled: false, chimeEnabled: false, chimeVolume: 65, chimeTone: 'signature', browserAlarmNotifications: false }
 const languageLocales: Record<InterfaceLanguage, Preferences['locale']> = { en: 'en-US', id: 'id-ID', es: 'es-ES', zh: 'zh-CN' }
 const installCopy: Record<InterfaceLanguage, Record<string, string>> = {
   en: { installed: 'LUMA is installed', ready: 'Take LUMA with you', installedHint: 'Open it from your home screen or app list.', hint: 'Install the app shortcut for a focused, full-screen experience. Your data still syncs through your account.', install: 'Install LUMA', show: 'How to install', hide: 'Hide instructions', android: 'Android', ios: 'iPhone or iPad', computer: 'Computer', androidHow: 'Open this page in Chrome, then choose Install app or Add to Home screen from the menu.', iosHow: 'Open in Safari, tap Share, then Add to Home Screen.', computerHow: 'In Chrome or Edge, use the install icon in the address bar or choose Install LUMA from the browser menu.' },
@@ -35,6 +36,13 @@ const installCopy: Record<InterfaceLanguage, Record<string, string>> = {
   zh: { installed: 'LUMA 已安装', ready: '随时使用 LUMA', installedHint: '可从主屏幕或应用列表打开。', hint: '安装应用快捷方式，获得专注的全屏体验。数据仍会通过帐户同步。', install: '安装 LUMA', show: '安装方法', hide: '收起说明', android: 'Android', ios: 'iPhone 或 iPad', computer: '电脑', androidHow: '在 Chrome 中打开此页面，然后从菜单选择安装应用或添加到主屏幕。', iosHow: '在 Safari 中打开，轻点分享，然后选择添加到主屏幕。', computerHow: '在 Chrome 或 Edge 中点击地址栏的安装图标，或从浏览器菜单选择安装 LUMA。' },
 }
 const installTr = (key: string) => installCopy[readPreferences().language][key] ?? key
+const chimeStrings: Record<InterfaceLanguage, Record<string, string>> = {
+  en: { title: 'LUMA Chime', description: 'A gentle three-note LUMA sound for task alarms. Free to use, with no external service.', enable: 'Enable LUMA Chime', disable: 'Turn LUMA Chime off', preview: 'Preview sound', volume: 'Volume', tone: 'Sound style', signature: 'LUMA signature', soft: 'Soft', bright: 'Bright', browser: 'Show a browser notification for alarms', browserHint: 'Browser notifications need permission. Keep LUMA open for the in-app alarm; use Push reminders for alerts while it is closed.', taskHint: 'Set a reminder time. LUMA Chime rings while the app is open; Push reminders can reach you while it is closed.', due: 'Your reminder is due', complete: 'Mark task complete', snooze: 'Snooze 10 minutes', dismiss: 'Dismiss alarm', snoozed: 'Reminder snoozed for 10 minutes.', snoozeError: 'Could not snooze this reminder. Please try again.', permission: 'Browser notification permission was not granted.', soundReady: 'LUMA Chime is ready on this device.', soundBlocked: 'Tap Preview sound to enable audio on this device.' },
+  id: { title: 'LUMA Chime', description: 'Bunyi khas LUMA tiga nada yang lembut untuk alarm tugas. Gratis tanpa layanan eksternal.', enable: 'Aktifkan LUMA Chime', disable: 'Matikan LUMA Chime', preview: 'Coba bunyi', volume: 'Volume', tone: 'Gaya bunyi', signature: 'Khas LUMA', soft: 'Lembut', bright: 'Jernih', browser: 'Tampilkan notifikasi browser untuk alarm', browserHint: 'Notifikasi browser perlu izin. Biarkan LUMA terbuka agar alarm dalam aplikasi berfungsi; gunakan Pengingat push jika LUMA tertutup.', taskHint: 'Atur waktu pengingat. LUMA Chime berbunyi saat aplikasi terbuka; Pengingat push dapat memberi notifikasi saat aplikasi tertutup.', due: 'Waktu pengingatmu tiba', complete: 'Tandai tugas selesai', snooze: 'Tunda 10 menit', dismiss: 'Tutup alarm', snoozed: 'Pengingat ditunda 10 menit.', snoozeError: 'Pengingat gagal ditunda. Coba lagi.', permission: 'Izin notifikasi browser belum diberikan.', soundReady: 'LUMA Chime siap di perangkat ini.', soundBlocked: 'Ketuk Coba bunyi untuk mengaktifkan audio di perangkat ini.' },
+  es: { title: 'LUMA Chime', description: 'Un sonido LUMA suave de tres notas para las alarmas. Gratis y sin servicios externos.', enable: 'Activar LUMA Chime', disable: 'Desactivar LUMA Chime', preview: 'Probar sonido', volume: 'Volumen', tone: 'Estilo de sonido', signature: 'Firma LUMA', soft: 'Suave', bright: 'Claro', browser: 'Mostrar notificaciones del navegador para las alarmas', browserHint: 'Las notificaciones necesitan permiso. Mantén LUMA abierta para la alarma de la aplicación; usa los recordatorios push si está cerrada.', taskHint: 'Define una hora de recordatorio. LUMA Chime suena con la aplicación abierta; los recordatorios push pueden avisarte si está cerrada.', due: 'Tu recordatorio ya está aquí', complete: 'Marcar tarea como completada', snooze: 'Posponer 10 minutos', dismiss: 'Cerrar alarma', snoozed: 'Recordatorio pospuesto 10 minutos.', snoozeError: 'No se pudo posponer el recordatorio. Inténtalo de nuevo.', permission: 'No se concedió permiso para las notificaciones del navegador.', soundReady: 'LUMA Chime está listo en este dispositivo.', soundBlocked: 'Toca Probar sonido para activar el audio en este dispositivo.' },
+  zh: { title: 'LUMA Chime', description: 'LUMA 专属的轻柔三音任务提醒。免费使用，无需外部服务。', enable: '启用 LUMA Chime', disable: '关闭 LUMA Chime', preview: '试听声音', volume: '音量', tone: '音色', signature: 'LUMA 专属', soft: '柔和', bright: '清亮', browser: '为提醒显示浏览器通知', browserHint: '浏览器通知需要授权。应用内闹铃需保持 LUMA 打开；关闭时可使用推送提醒。', taskHint: '设置提醒时间。LUMA Chime 会在应用打开时响起；应用关闭时可通过推送提醒通知。', due: '提醒时间到了', complete: '标记任务完成', snooze: '延后 10 分钟', dismiss: '关闭提醒', snoozed: '提醒已延后 10 分钟。', snoozeError: '无法延后此提醒，请重试。', permission: '尚未获得浏览器通知权限。', soundReady: 'LUMA Chime 已在此设备上就绪。', soundBlocked: '点击试听声音以启用此设备的音频。' },
+}
+const chimeText = (key: string, language: InterfaceLanguage = readPreferences().language) => chimeStrings[language][key] ?? key
 function readPreferences(): Preferences { try { return { ...defaultPreferences, ...JSON.parse(localStorage.getItem('luma:preferences') || '{}') } } catch { return defaultPreferences } }
 const getLocale = () => readPreferences().locale
 const languageStrings: Partial<Record<InterfaceLanguage, Record<string, string>>> = {
@@ -241,6 +249,9 @@ function App() {
   const [pushBusy, setPushBusy] = useState(false)
   const [pushMessage, setPushMessage] = useState('')
   const [pushError, setPushError] = useState('')
+  const [activeAlarm, setActiveAlarm] = useState<Task | null>(null)
+  const [alarmBusy, setAlarmBusy] = useState(false)
+  const [alarmError, setAlarmError] = useState('')
   const [verificationEmail, setVerificationEmail] = useState('')
   const [mailDebug, setMailDebug] = useState(false)
   const [verificationUrl, setVerificationUrl] = useState('')
@@ -447,6 +458,58 @@ function App() {
 
     return () => { cancelled = true }
   }, [authState, authUser?.id])
+
+  useEffect(() => {
+    if (!preferences.chimeEnabled) return
+    const unlockOnInteraction = () => { void unlockLumaChime().then(() => activeAlarm ? playLumaChime(preferences.chimeVolume, preferences.chimeTone) : undefined).catch(() => undefined) }
+    window.addEventListener('pointerdown', unlockOnInteraction, { once: true })
+    window.addEventListener('keydown', unlockOnInteraction, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnInteraction)
+      window.removeEventListener('keydown', unlockOnInteraction)
+    }
+  }, [preferences.chimeEnabled, preferences.chimeVolume, preferences.chimeTone, activeAlarm?.id])
+
+  useEffect(() => {
+    if (authState !== 'authenticated' || (!preferences.chimeEnabled && !preferences.browserAlarmNotifications)) return
+    const checkForAlarm = () => {
+      if (activeAlarm) return
+      const now = Date.now()
+      const dueTask = tasks.find(task => {
+        if (task.completed || !task.reminder_at) return false
+        const reminderTime = Date.parse(task.reminder_at)
+        if (!Number.isFinite(reminderTime) || reminderTime > now || now - reminderTime > 5 * 60_000) return false
+        const key = 'luma:alarm-fired:' + (authUser?.id ?? 'local') + ':' + task.id + ':' + task.reminder_at
+        return localStorage.getItem(key) !== 'fired'
+      })
+      if (!dueTask?.reminder_at) return
+      const key = 'luma:alarm-fired:' + (authUser?.id ?? 'local') + ':' + dueTask.id + ':' + dueTask.reminder_at
+      localStorage.setItem(key, 'fired')
+      setAlarmError('')
+      setActiveAlarm(dueTask)
+      if (preferences.browserAlarmNotifications && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const notification = new Notification('LUMA', { body: dueTask.title, icon: '/luma-icon.svg', tag: 'luma-alarm-' + dueTask.id })
+          notification.onclick = () => { window.focus(); notification.close() }
+        } catch {
+          // The in-app alarm remains available when this browser blocks page notifications.
+        }
+      }
+    }
+    checkForAlarm()
+    const timer = window.setInterval(checkForAlarm, 1000)
+    const onFocus = () => checkForAlarm()
+    window.addEventListener('focus', onFocus)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus) }
+  }, [authState, authUser?.id, tasks, activeAlarm, preferences.chimeEnabled, preferences.browserAlarmNotifications])
+
+  useEffect(() => {
+    if (!activeAlarm || !preferences.chimeEnabled) return
+    const ring = () => { void playLumaChime(preferences.chimeVolume, preferences.chimeTone).catch(() => undefined) }
+    ring()
+    const timer = window.setInterval(ring, 15_000)
+    return () => window.clearInterval(timer)
+  }, [activeAlarm?.id, preferences.chimeEnabled, preferences.chimeVolume, preferences.chimeTone])
 
   function updatePreferences(next: Preferences) {
     setPreferences(next)
@@ -722,6 +785,35 @@ function App() {
   const completeCount = tasks.filter(task => task.completed && task.due_date === today()).length
 
   function startEdit(task: Task) { setEditing(task); setDraft({ title: task.title, description: task.description || '', due_date: task.due_date || '', schedule_date: task.schedule_date || '', schedule_time: task.schedule_time?.slice(0, 5) || '', reminder_at: localDateTimeValue(task.reminder_at), duration_minutes: task.duration_minutes || 60, priority: task.priority, parent_task_id: task.parent_task_id, goal_id: task.goal_id, recurrence_frequency: task.recurrence_frequency, recurrence_timezone: task.recurrence_timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }); setShowForm(true) }
+  async function snoozeAlarm(task: Task) {
+    setAlarmBusy(true)
+    setAlarmError('')
+    try {
+      const response = await apiFetch('/api/tasks/' + task.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          title: task.title, description: task.description, due_date: task.due_date,
+          schedule_date: task.schedule_date, schedule_time: task.schedule_time?.slice(0, 5) || null,
+          reminder_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+          duration_minutes: task.duration_minutes, priority: task.priority,
+          parent_task_id: task.parent_task_id, goal_id: task.goal_id,
+          recurrence_frequency: task.recurrence_frequency, recurrence_timezone: task.recurrence_timezone,
+          completed: task.completed,
+        }),
+      })
+      if (!response.ok) throw new Error()
+      const saved: Task = await response.json()
+      setTasks(current => current.map(item => item.id === saved.id ? saved : item))
+      setActiveAlarm(null)
+      announceSuccess(chimeText('snoozed', preferences.language))
+    } catch {
+      setAlarmError(chimeText('snoozeError', preferences.language))
+    } finally {
+      setAlarmBusy(false)
+    }
+  }
+
   async function saveTask(event: FormEvent) {
     event.preventDefault(); if (!draft.title.trim()) return
     setSaving(true); setError('')
@@ -735,12 +827,13 @@ function App() {
     } catch { setError('Could not save your task. Please check the API and try again.') }
     finally { setSaving(false) }
   }
-  async function toggleTask(task: Task) {
+  async function toggleTask(task: Task): Promise<boolean> {
     try {
       const response = await apiFetch(`/api/tasks/${task.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ title: task.title, description: task.description, due_date: task.due_date, schedule_date: task.schedule_date, schedule_time: task.schedule_time?.slice(0, 5) || null, reminder_at: task.reminder_at, duration_minutes: task.duration_minutes, priority: task.priority, parent_task_id: task.parent_task_id, goal_id: task.goal_id, recurrence_frequency: task.recurrence_frequency, recurrence_timezone: task.recurrence_timezone, completed: !task.completed }) })
       if (!response.ok) throw new Error()
       const updated: Task = await response.json(); setTasks(current => { const next = updated.next_occurrence; const currentTasks = current.map(item => item.id === task.id ? updated : item); return next && !currentTasks.some(item => item.id === next.id) ? [next, ...currentTasks] : currentTasks }); announceSuccess(updated.completed ? 'Task completed.' : 'Task reopened.')
-    } catch { setError('Could not update that task.') }
+    } catch { setError('Could not update that task.'); return false }
+    return true
   }
   async function moveTaskSchedule(task: Task, scheduleDate: string) {
     try {
@@ -940,7 +1033,8 @@ function App() {
       </div>
     </main>
     {successToast && <div key={successToast.id} className="success-toast" role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true">✓</span>{successToast.message}<button onClick={() => setSuccessToast(null)} aria-label="Dismiss notification">×</button></div>}
-    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : "What's on your mind?"}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">x</button></div><label className="field-label">{tr('Task title')}<input autoFocus required maxLength={180} placeholder={tr('e.g. Prepare the project brief')} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">{tr('A little context')}<textarea rows={3} placeholder={tr('Add a note (optional)')} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">{tr('Due date')}<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">{tr('Priority')}<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">{tr('Low')}</option><option value="medium">{tr('Medium')}</option><option value="high">{tr('High')}</option></select></label></div><label className="field-label">{tr('Goal')}<select value={draft.goal_id ?? ''} onChange={e => setDraft({ ...draft, goal_id: e.target.value ? Number(e.target.value) : null })}><option value="">{tr('No linked goal')}</option>{goals.map(goal => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></label><label className="field-label">{tr('Subtask of')}<select value={draft.parent_task_id ?? ''} onChange={e => setDraft({ ...draft, parent_task_id: e.target.value ? Number(e.target.value) : null })}><option value="">{tr('No parent task')}</option>{tasks.filter(task => task.parent_task_id === null && task.id !== editing?.id && !task.subtasks?.length).map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label><div className="field-row"><label className="field-label">{tr('Repeat')}<select value={draft.recurrence_frequency ?? ''} onChange={e => setDraft({ ...draft, recurrence_frequency: (e.target.value || null) as Draft['recurrence_frequency'] })}><option value="">{tr('Does not repeat')}</option><option value="daily">{tr('Daily')}</option><option value="weekly">{tr('Weekly')}</option><option value="monthly">{tr('Monthly')}</option></select></label>{draft.recurrence_frequency && <label className="field-label">{tr('Time zone')}<input readOnly value={draft.recurrence_timezone}/></label>}</div><label className="field-label">{tr('Reminder (optional)')}<input type="datetime-local" value={draft.reminder_at} onChange={e => setDraft({ ...draft, reminder_at: e.target.value })}/><small>{tr('Enable push reminders in Settings to receive it while LUMA is closed.')}</small></label><div className="field-row schedule-row"><label className="field-label">{tr('Schedule date')}<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">{tr('Start time')}<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">{tr('Duration')}<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>{tr('30 min')}</option><option value={60}>{tr('1 hour')}</option><option value={90}>{tr('1.5 hours')}</option><option value={120}>{tr('2 hours')}</option><option value={180}>{tr('3 hours')}</option></select></label></div><div className="modal-footer"><span>{tr('Saved to your workspace')}</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
+    {activeAlarm && <div className="modal-backdrop luma-alarm-backdrop"><section className="task-modal luma-alarm-modal" role="dialog" aria-modal="true" aria-labelledby="luma-alarm-title"><span className="luma-alarm-mark" aria-hidden="true">*</span><div className="eyebrow">{chimeText('due', preferences.language)}</div><h2 id="luma-alarm-title">{activeAlarm.title}</h2>{activeAlarm.description && <p>{activeAlarm.description}</p>}{alarmError && <p className="auth-error" role="alert">{alarmError}</p>}<div className="luma-alarm-actions"><button className="primary-button" disabled={alarmBusy} onClick={() => { void toggleTask(activeAlarm).then(completed => { if (completed) setActiveAlarm(null) }) }}>{chimeText('complete', preferences.language)}</button><button className="secondary-button" disabled={alarmBusy} onClick={() => void snoozeAlarm(activeAlarm)}>{chimeText('snooze', preferences.language)}</button><button className="text-button" disabled={alarmBusy} onClick={() => setActiveAlarm(null)}>{chimeText('dismiss', preferences.language)}</button></div></section></div>}
+    {showForm && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false) }}><form className="task-modal" onSubmit={saveTask}><div className="modal-top"><div><span className="eyebrow">{editing ? 'UPDATE TASK' : 'QUICK CAPTURE'}</span><h2>{editing ? 'Edit task' : "What's on your mind?"}</h2></div><button type="button" className="close-button" onClick={() => setShowForm(false)} aria-label="Close">x</button></div><label className="field-label">{tr('Task title')}<input autoFocus required maxLength={180} placeholder={tr('e.g. Prepare the project brief')} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label><label className="field-label">{tr('A little context')}<textarea rows={3} placeholder={tr('Add a note (optional)')} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><div className="field-row"><label className="field-label">{tr('Due date')}<input type="date" value={draft.due_date} onChange={e => setDraft({ ...draft, due_date: e.target.value })}/></label><label className="field-label">{tr('Priority')}<select value={draft.priority} onChange={e => setDraft({ ...draft, priority: e.target.value as Task['priority'] })}><option value="low">{tr('Low')}</option><option value="medium">{tr('Medium')}</option><option value="high">{tr('High')}</option></select></label></div><label className="field-label">{tr('Goal')}<select value={draft.goal_id ?? ''} onChange={e => setDraft({ ...draft, goal_id: e.target.value ? Number(e.target.value) : null })}><option value="">{tr('No linked goal')}</option>{goals.map(goal => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></label><label className="field-label">{tr('Subtask of')}<select value={draft.parent_task_id ?? ''} onChange={e => setDraft({ ...draft, parent_task_id: e.target.value ? Number(e.target.value) : null })}><option value="">{tr('No parent task')}</option>{tasks.filter(task => task.parent_task_id === null && task.id !== editing?.id && !task.subtasks?.length).map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label><div className="field-row"><label className="field-label">{tr('Repeat')}<select value={draft.recurrence_frequency ?? ''} onChange={e => setDraft({ ...draft, recurrence_frequency: (e.target.value || null) as Draft['recurrence_frequency'] })}><option value="">{tr('Does not repeat')}</option><option value="daily">{tr('Daily')}</option><option value="weekly">{tr('Weekly')}</option><option value="monthly">{tr('Monthly')}</option></select></label>{draft.recurrence_frequency && <label className="field-label">{tr('Time zone')}<input readOnly value={draft.recurrence_timezone}/></label>}</div><label className="field-label">{tr('Reminder (optional)')}<input type="datetime-local" value={draft.reminder_at} onChange={e => setDraft({ ...draft, reminder_at: e.target.value })}/><small>{chimeText('taskHint', preferences.language)}</small></label><div className="field-row schedule-row"><label className="field-label">{tr('Schedule date')}<input type="date" value={draft.schedule_date} onChange={e => setDraft({ ...draft, schedule_date: e.target.value })}/></label><label className="field-label">{tr('Start time')}<input type="time" value={draft.schedule_time} onChange={e => setDraft({ ...draft, schedule_time: e.target.value })}/></label><label className="field-label">{tr('Duration')}<select value={draft.duration_minutes} onChange={e => setDraft({ ...draft, duration_minutes: Number(e.target.value) })}><option value={30}>{tr('30 min')}</option><option value={60}>{tr('1 hour')}</option><option value={90}>{tr('1.5 hours')}</option><option value={120}>{tr('2 hours')}</option><option value={180}>{tr('3 hours')}</option></select></label></div><div className="modal-footer"><span>{tr('Saved to your workspace')}</span><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}</button></div></form></div>}
         {searchOpen && <div className="command-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}><section className="command-palette"><div className="command-search"><span>⌕</span><input autoFocus value={query} onChange={event => { setQuery(event.target.value); setSearchIndex(0) }} placeholder="Search tasks, notes, goals, transactions…"/><kbd>ESC</kbd></div><div className="command-results">{searchResults.length ? searchResults.map((result, index) => <button className={`command-result ${searchIndex === index ? 'active' : ''}`} key={`${result.view}-${result.title}-${index}`} onMouseEnter={() => setSearchIndex(index)} onClick={() => selectSearchResult(result)}><span className="command-result-icon">{result.action ? '＋' : result.view === 'today' || result.view === 'all' ? '☷' : result.view === 'notes' ? '▤' : result.view === 'goals' ? '↗' : 'Rp'}</span><span><strong>{result.title}</strong><small>{result.detail}</small></span><span className="command-enter">↵</span></button>) : <div className="command-empty">{tr('No matching items yet.')}</div>}</div><div className="command-footer"><span>↑↓ Navigate</span><span>↵ Open</span><span>{tr('Esc to close')}</span></div></section></div>}
   </div>
 }
@@ -1312,6 +1406,66 @@ function PushReminderSettings({ enabled, busy, message, error, onEnable, onDisab
   </>
 }
 
+function ChimeSettings({ preferences, onChange }: { preferences: Preferences; onChange: (next: Preferences) => void }) {
+  const [feedback, setFeedback] = useState('')
+  const [error, setError] = useState('')
+  async function enableSound() {
+    setError('')
+    try {
+      await unlockLumaChime()
+      await playLumaChime(preferences.chimeVolume, preferences.chimeTone)
+      onChange({ ...preferences, chimeEnabled: true })
+      setFeedback(chimeText('soundReady', preferences.language))
+    } catch {
+      setError(chimeText('soundBlocked', preferences.language))
+    }
+  }
+  async function previewSound() {
+    setError('')
+    try {
+      await unlockLumaChime()
+      await playLumaChime(preferences.chimeVolume, preferences.chimeTone)
+      setFeedback(chimeText('soundReady', preferences.language))
+    } catch {
+      setError(chimeText('soundBlocked', preferences.language))
+    }
+  }
+  async function toggleBrowserNotifications() {
+    setError('')
+    if (preferences.browserAlarmNotifications) {
+      onChange({ ...preferences, browserAlarmNotifications: false })
+      return
+    }
+    if (typeof Notification === 'undefined') {
+      setError(chimeText('permission', preferences.language))
+      return
+    }
+    let permission: NotificationPermission
+    try {
+      permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+    } catch {
+      setError(chimeText('permission', preferences.language))
+      return
+    }
+    if (permission !== 'granted') {
+      setError(chimeText('permission', preferences.language))
+      return
+    }
+    onChange({ ...preferences, browserAlarmNotifications: true })
+  }
+  return <div className="chime-settings">
+    <div className="settings-card-heading"><span className="settings-symbol">&#9834;</span><div><strong>{chimeText('title', preferences.language)}</strong><small>{chimeText('description', preferences.language)}</small></div></div>
+    <div className="push-actions"><button className="secondary-button" onClick={() => preferences.chimeEnabled ? onChange({ ...preferences, chimeEnabled: false }) : void enableSound()}>{chimeText(preferences.chimeEnabled ? 'disable' : 'enable', preferences.language)}</button>{preferences.chimeEnabled && <button className="text-button push-test-button" onClick={() => void previewSound()}>{chimeText('preview', preferences.language)}</button>}</div>
+    {preferences.chimeEnabled && <div className="chime-controls">
+      <label className="settings-field">{chimeText('volume', preferences.language)} &#183; {preferences.chimeVolume}%<input type="range" min="0" max="100" step="5" value={preferences.chimeVolume} onChange={event => onChange({ ...preferences, chimeVolume: Number(event.target.value) })}/></label>
+      <label className="settings-field">{chimeText('tone', preferences.language)}<select value={preferences.chimeTone} onChange={event => onChange({ ...preferences, chimeTone: event.target.value as ChimeTone })}><option value="signature">{chimeText('signature', preferences.language)}</option><option value="soft">{chimeText('soft', preferences.language)}</option><option value="bright">{chimeText('bright', preferences.language)}</option></select></label>
+    </div>}
+    <button className="chime-browser-toggle" aria-pressed={preferences.browserAlarmNotifications} onClick={() => void toggleBrowserNotifications()}>{preferences.browserAlarmNotifications && <span aria-hidden="true">&#10003; </span>}{chimeText('browser', preferences.language)}</button>
+    <p className="settings-hint">{chimeText('browserHint', preferences.language)}</p>
+    {feedback && <p className="push-feedback" role="status">{feedback}</p>}{error && <p className="push-error" role="alert">{error}</p>}
+  </div>
+}
+
 function SettingsView({ preferences, onChange, data, canInstall, appInstalled, onInstall, pushEnabled, pushBusy, pushMessage, pushError, onEnablePush, onDisablePush, onTestPush, onDeleteAccount }: { preferences: Preferences; onChange: (next: Preferences) => void; data: { tasks: Task[]; habits: Habit[]; notes: Note[]; goals: Goal[]; transactions: MoneyTransaction[]; budgets: Budget[] }; canInstall: boolean; appInstalled: boolean; onInstall: () => void; pushEnabled: boolean; pushBusy: boolean; pushMessage: string; pushError: string; onEnablePush: () => void; onDisablePush: () => void; onTestPush: () => void; onDeleteAccount: (password: string) => Promise<string | null> }) {
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
@@ -1343,7 +1497,7 @@ function SettingsView({ preferences, onChange, data, canInstall, appInstalled, o
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">▦</span><div><strong>{tr('Calendar rhythm')}</strong><small>{tr('Choose which day begins your week.')}</small></div></div><label className="settings-field">{tr('Week starts on')}<select value={preferences.weekStartsOn} onChange={event => onChange({ ...preferences, weekStartsOn: Number(event.target.value) as Preferences['weekStartsOn'] })}><option value={1}>{tr('Monday')}</option><option value={0}>{tr('Sunday')}</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">文</span><div><strong>{tr('Language')}</strong><small>{tr('Choose the language used across LUMA.')}</small></div></div><label className="settings-field">{tr('Interface language')}<select value={preferences.language} onChange={event => { const language = event.target.value as InterfaceLanguage; onChange({ ...preferences, language, locale: languageLocales[language] }) }}><option value="en">English</option><option value="id">Bahasa Indonesia</option><option value="es">Español</option><option value="zh">简体中文</option></select></label></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">◎</span><div><strong>{tr('Regional format')}</strong><small>{tr('Set how dates and times are displayed.')}</small></div></div><label className="settings-field">{tr('Format')}<select value={preferences.locale} onChange={event => onChange({ ...preferences, locale: event.target.value as Preferences['locale'] })}><option value="id-ID">Indonesia (DD/MM/YYYY)</option><option value="en-US">United States (MM/DD/YYYY)</option><option value="es-ES">Spain (DD/MM/YYYY)</option><option value="zh-CN">China (YYYY/MM/DD)</option></select></label></article>
-      <article className="settings-card"><PushReminderSettings enabled={pushEnabled} busy={pushBusy} message={pushMessage} error={pushError} onEnable={onEnablePush} onDisable={onDisablePush} onTest={onTestPush}/></article>
+      <article className="settings-card"><ChimeSettings preferences={preferences} onChange={onChange}/></article><article className="settings-card"><PushReminderSettings enabled={pushEnabled} busy={pushBusy} message={pushMessage} error={pushError} onEnable={onEnablePush} onDisable={onDisablePush} onTest={onTestPush}/></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">Rp</span><div><strong>{tr('Currency display')}</strong><small>{tr('Set how finance amounts are shown.')}</small></div></div><label className="settings-field">{tr('Currency')}<select value={preferences.currency} onChange={event => onChange({ ...preferences, currency: event.target.value as Preferences['currency'] })}><option value="IDR">{tr('Indonesian Rupiah (IDR)')}</option><option value="USD">{tr('US Dollar (USD)')}</option></select></label><p className="settings-hint">{tr('Changing this label does not convert stored amounts.')}</p></article>
       <article className="settings-card export-card"><div className="settings-card-heading"><span className="settings-symbol">↓</span><div><strong>{tr('Your data, in your hands')}</strong><small>{tr('Download the records currently in your LUMA database.')}</small></div></div><button className="secondary-button" onClick={exportData}>{tr('Export data as JSON')}</button></article>
       <article className="settings-card"><div className="settings-card-heading"><span className="settings-symbol">!</span><div><strong>{tr('Account and data')}</strong><small>{tr('Permanently delete your account and workspace data. This cannot be undone.')}</small></div></div><button className="danger-button" onClick={() => { setDeleteError(''); setDeletePassword(''); setDeleteAccountOpen(true) }}>{tr('Delete account')}</button></article>
