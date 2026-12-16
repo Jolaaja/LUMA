@@ -5,5 +5,42 @@
 .modal-footer .danger-button{min-height:42px}
 .task-modal>p{margin:0;color:#a7a39a;font-size:12px;line-height:1.6}
 .task-modal .modal-footer{justify-content:flex-end}
+.auth-mobile-art{display:none}
+.auth-footnote{align-items:center;gap:11px;color:#ABA79D;font-size:12px;line-height:1.45}
+.auth-lock{flex:none;width:19px;height:19px;color:#BDAF94}
+.auth-footnote-copy{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.auth-footnote-copy>span{color:#C0BCB2}
+.auth-footnote-copy nav{display:flex;align-items:center;gap:8px;color:#77736A}
+.auth-footnote-copy a{color:#C8B99C;text-decoration:none;text-underline-offset:3px}
+.auth-footnote-copy a:hover{text-decoration:underline;color:#F0E9DB}
+.auth-footnote-copy a:focus-visible{border-radius:3px;outline:2px solid #C8B99C;outline-offset:3px}
 .theme-light .danger-button{border-color:#c7887b;background:#fbefec;color:#8b3d30}
 .theme-light .danger-button:hover{background:#f5dfda}
+@media(max-width:760px){
+  .auth-screen{min-height:100dvh;padding-top:env(safe-area-inset-top)}
+  .auth-card{min-height:calc(100dvh - env(safe-area-inset-top));overflow:visible}
+  .auth-story{position:relative;min-height:0;padding:20px 22px 12px}
+  .auth-mobile-art{position:absolute;top:47px;right:12px;display:block;width:86px;height:auto;color:#d8cbb2;opacity:.42;pointer-events:none}
+  .auth-story-copy{max-width:340px;margin:28px 0 8px;padding-right:42px}
+  .auth-form-wrap{padding:24px 22px calc(28px + env(safe-area-inset-bottom))}
+  .auth-form-heading{margin-bottom:24px}
+  .auth-form-heading h2{font-size:clamp(25px,7vw,29px)}
+  .auth-field{font-size:13px}
+  .auth-field input{height:50px;font-size:16px}
+  .auth-submit{min-height:52px;font-size:14px}
+  .auth-switch,.auth-switch button{font-size:13px}
+  .auth-switch button{min-height:44px;padding:9px 7px}
+  .auth-footnote{gap:12px;margin-top:27px;padding-top:18px;font-size:13px}
+  .auth-lock{width:21px;height:21px}
+  .auth-footnote-copy{gap:3px 10px}
+  .auth-footnote-copy nav{gap:10px}
+  .auth-footnote-copy a{display:inline-flex;min-height:44px;align-items:center;padding-inline:2px}
+  .auth-form-wrap>.install-card{margin-top:17px}
+  .install-button,.install-help-button{min-height:44px;font-size:12px}
+}
+@media(max-width:360px){
+  .auth-story{padding-inline:18px}
+  .auth-mobile-art{right:8px;width:70px;opacity:.3}
+  .auth-story-copy{padding-right:35px}
+  .auth-form-wrap{padding-inline:18px}
+}

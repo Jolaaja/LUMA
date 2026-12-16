@@ -1003,6 +1003,12 @@ function AuthPage({ checking, unverified, email, mailDebug, verificationUrl, err
     <section className="auth-card">
       <div className="auth-story">
         <a className="auth-brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
+        <svg className="auth-mobile-art" viewBox="0 0 180 150" fill="none" aria-hidden="true" focusable="false">
+          <ellipse cx="94" cy="75" rx="78" ry="37" transform="rotate(-27 94 75)" stroke="currentColor" strokeOpacity=".22"/>
+          <ellipse cx="94" cy="75" rx="57" ry="27" transform="rotate(28 94 75)" stroke="currentColor" strokeOpacity=".12"/>
+          <path d="M94 43c4.7 20.3 11.7 27.3 32 32-20.3 4.7-27.3 11.7-32 32-4.7-20.3-11.7-27.3-32-32 20.3-4.7 27.3-11.7 32-32Z" fill="currentColor" fillOpacity=".82"/>
+          <circle cx="157" cy="37" r="2" fill="currentColor" fillOpacity=".7"/>
+        </svg>
         <div className="auth-story-copy"><span className="eyebrow">A LITTLE MORE ROOM TO LIVE</span><h1>Know what matters <em>today.</em></h1><p>Plan tasks, build routines, keep goals in view, and track everyday spending in one calmer workspace.</p></div>
         <div className="auth-orbit" aria-hidden="true"><span/><i/><b/></div>
         <div className="auth-privacy"><span>✦</span> Your personal space, made yours.</div>
@@ -1022,7 +1028,10 @@ function AuthPage({ checking, unverified, email, mailDebug, verificationUrl, err
         </form>}
         {!checking && <div className="auth-switch">{mode === 'login' ? <><button onClick={() => { setMode('forgot'); setSuccess(''); }}>Forgot password?</button><br/>New to LUMA? <button onClick={() => { setMode('register'); setSuccess(''); }}>Create an account</button></> : mode === 'register' ? <>Already have an account? <button onClick={() => { setMode('login'); setSuccess(''); }}>Sign in</button></> : <button onClick={() => { setMode('login'); setSuccess(''); }}>Back to sign in</button>}</div>}
         {!checking && <InstallAppCard canInstall={canInstall} appInstalled={appInstalled} onInstall={onInstall}/>}
-        <div className="auth-footnote"><span className="auth-lock">⌑</span><span>Your workspace is private and only accessible after you sign in. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span></div>
+        <div className="auth-footnote">
+          <svg className="auth-lock" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.2 16.2 4.5v4.6c0 4.1-2.6 7-6.2 8.7-3.6-1.7-6.2-4.6-6.2-8.7V4.5L10 2.2Z" stroke="currentColor" strokeWidth="1.2"/><path d="m7.4 9.9 1.7 1.7 3.6-3.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          <div className="auth-footnote-copy"><span>Your account stays private.</span><nav aria-label="Legal information"><a href="/privacy">Privacy</a><span aria-hidden="true">·</span><a href="/terms">Terms</a></nav></div>
+        </div>
       </div>
     </section>
   </main>
