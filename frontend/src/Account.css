@@ -5,7 +5,16 @@
 .modal-footer .danger-button{min-height:42px}
 .task-modal>p{margin:0;color:#a7a39a;font-size:12px;line-height:1.6}
 .task-modal .modal-footer{justify-content:flex-end}
-.auth-mobile-art{display:none}
+.auth-card{width:min(100%,1040px);min-height:660px;border-color:#35322c;background:#121211;box-shadow:0 36px 110px #000a}
+.auth-story{overflow:hidden;border-color:#2C2A25;background:radial-gradient(ellipse at 75% 48%,#302b2138,transparent 48%),linear-gradient(145deg,#181816,#10100f 72%)}
+.auth-brand-art{position:absolute;z-index:0;right:-74px;bottom:48px;width:min(420px,88%);height:auto;color:#D8CBB3;opacity:.86;pointer-events:none}
+.auth-story-copy{max-width:370px}
+.auth-story-copy h1{max-width:350px}
+.auth-form-wrap{background:linear-gradient(155deg,#171716,#111110 78%)}
+.auth-form-heading h2{font-size:32px}
+.auth-field{font-size:12px}
+.auth-field input{height:48px;font-size:14px}
+.auth-submit{min-height:50px;font-size:13px}
 .auth-footnote{align-items:center;gap:11px;color:#ABA79D;font-size:12px;line-height:1.45}
 .auth-lock{flex:none;width:19px;height:19px;color:#BDAF94}
 .auth-footnote-copy{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
@@ -20,8 +29,8 @@
   .auth-screen{min-height:100dvh;padding-top:env(safe-area-inset-top)}
   .auth-card{min-height:calc(100dvh - env(safe-area-inset-top));overflow:visible}
   .auth-story{position:relative;min-height:0;padding:20px 22px 12px}
-  .auth-mobile-art{position:absolute;top:47px;right:12px;display:block;width:86px;height:auto;color:#d8cbb2;opacity:.42;pointer-events:none}
-  .auth-story-copy{max-width:340px;margin:28px 0 8px;padding-right:42px}
+  .auth-brand-art{top:47px;right:8px;bottom:auto;width:112px;opacity:.48}
+  .auth-story-copy{max-width:340px;margin:28px 0 8px;padding-right:36px}
   .auth-form-wrap{padding:24px 22px calc(28px + env(safe-area-inset-bottom))}
   .auth-form-heading{margin-bottom:24px}
   .auth-form-heading h2{font-size:clamp(25px,7vw,29px)}
@@ -40,7 +49,7 @@
 }
 @media(max-width:360px){
   .auth-story{padding-inline:18px}
-  .auth-mobile-art{right:8px;width:70px;opacity:.3}
+  .auth-brand-art{top:48px;right:5px;width:88px;opacity:.34}
   .auth-story-copy{padding-right:35px}
   .auth-form-wrap{padding-inline:18px}
 }

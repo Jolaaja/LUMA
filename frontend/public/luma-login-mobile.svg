@@ -1,128 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1160" fill="none" role="img" aria-labelledby="title description">
-  <title id="title">LUMA mobile login mockup in a phone frame</title>
-  <desc id="description">A framed mobile preview of the LUMA sign-in page, with the LUMA brand, welcome message, sign-in form, app installation card and privacy links.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 1080" fill="none" role="img" aria-labelledby="title description">
+  <title id="title">LUMA mobile sign-in screen</title>
+  <desc id="description">A mobile-sized LUMA login mockup aligned to the website layout, including the brand, sign-in form, installation card and privacy footer.</desc>
   <defs>
-    <linearGradient id="canvas" x1="14" y1="4" x2="499" y2="1155" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1A1917"/><stop offset=".48" stop-color="#111110"/><stop offset="1" stop-color="#090909"/>
+    <linearGradient id="screen" x1="0" y1="0" x2="512" y2="1080" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#111110"/><stop offset=".52" stop-color="#10100F"/><stop offset="1" stop-color="#0B0B0A"/>
     </linearGradient>
-    <linearGradient id="bezel" x1="28" y1="13" x2="478" y2="1145" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3B3935"/><stop offset=".13" stop-color="#171716"/><stop offset=".83" stop-color="#10100F"/><stop offset="1" stop-color="#35332E"/>
+    <linearGradient id="mark" x1="25" y1="20" x2="62" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF"/><stop offset=".48" stop-color="#D8D4CC"/><stop offset="1" stop-color="#A9A59C"/>
     </linearGradient>
-    <linearGradient id="screen" x1="58" y1="35" x2="457" y2="1117" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#121211"/><stop offset="1" stop-color="#0B0B0A"/>
+    <linearGradient id="cta" x1="24" y1="580" x2="488" y2="634" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E2DACC"/><stop offset="1" stop-color="#C9BEAA"/>
     </linearGradient>
-    <linearGradient id="metal" x1="55" y1="59" x2="91" y2="95" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F0ECE3"/><stop offset="1" stop-color="#A79D89"/>
-    </linearGradient>
-    <linearGradient id="button" x1="57" y1="659" x2="447" y2="714" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#E3DCCF"/><stop offset="1" stop-color="#C9BEAA"/>
-    </linearGradient>
-    <radialGradient id="ambient" cx="0" cy="0" r="1" gradientTransform="matrix(223 0 0 252 249 139)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#887A63" stop-opacity=".13"/><stop offset="1" stop-color="#887A63" stop-opacity="0"/>
+    <radialGradient id="warmGlow" cx="0" cy="0" r="1" gradientTransform="matrix(244 0 0 255 260 97)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9B896B" stop-opacity=".12"/><stop offset="1" stop-color="#9B896B" stop-opacity="0"/>
     </radialGradient>
-    <filter id="phoneShadow" x="0" y="0" width="512" height="1160" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
-      <feOffset dy="14"/>
-      <feComponentTransfer><feFuncA type="linear" slope=".48"/></feComponentTransfer>
-      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    <filter id="shadow" x="0" y="0" width="512" height="1080" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope=".42"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <clipPath id="screenClip"><rect x="39" y="29" width="434" height="1102" rx="39"/></clipPath>
+    <clipPath id="screenClip"><rect x="6" y="6" width="500" height="1068" rx="31"/></clipPath>
   </defs>
 
-  <path fill="url(#canvas)" d="M0 0h512v1160H0z"/>
-  <ellipse cx="256" cy="1111" rx="169" ry="17" fill="#000" opacity=".5"/>
-
-  <!-- Refined graphite phone frame -->
-  <g filter="url(#phoneShadow)">
-    <rect x="24" y="8" width="464" height="1144" rx="54" fill="url(#bezel)" stroke="#56534C" stroke-opacity=".7"/>
-    <rect x="29.5" y="13.5" width="453" height="1133" rx="49" stroke="#D4CBBB" stroke-opacity=".12"/>
-    <rect x="39" y="29" width="434" height="1102" rx="39" fill="url(#screen)" stroke="#050505" stroke-width="2"/>
+  <!-- Slim graphite device frame, leaving the design at the same scale as the phone screenshot. -->
+  <path fill="#070707" d="M0 0h512v1360H0z"/>
+  <g filter="url(#shadow)">
+    <rect x="2" y="2" width="508" height="1076" rx="36" fill="url(#screen)" stroke="#554E45" stroke-opacity=".72"/>
+    <rect x="6.5" y="6.5" width="499" height="1067" rx="31.5" stroke="#D8CBB3" stroke-opacity=".12"/>
   </g>
-  <!-- Side controls -->
-  <path d="M23 185v88" stroke="#6B675F" stroke-width="3" stroke-linecap="round"/>
-  <path d="M23 300v48" stroke="#6B675F" stroke-width="3" stroke-linecap="round"/>
-  <path d="M489 240v110" stroke="#6B675F" stroke-width="3" stroke-linecap="round"/>
+  <path d="M1 282v87M511 450v114" stroke="#756D62" stroke-width="2" stroke-linecap="round" opacity=".72"/>
 
   <g clip-path="url(#screenClip)">
-    <path fill="url(#ambient)" d="M39 29h434v510H39z"/>
-    <path d="M15 273c108-111 245-125 336-70 77 47 111 30 171-19" stroke="#E5DFD3" stroke-opacity=".045"/>
-    <path d="M15 290c108-111 245-125 336-70 77 47 111 30 171-19" stroke="#E5DFD3" stroke-opacity=".025"/>
+    <path fill="url(#warmGlow)" d="M6 6h500v405H6z"/>
+    <path d="M-48 213C65 83 208 78 299 137c79 52 132 38 219-28" stroke="#E5DFD3" stroke-opacity=".045"/>
+    <path d="M-49 231C64 101 207 96 298 155c79 52 132 38 219-28" stroke="#E5DFD3" stroke-opacity=".025"/>
 
-    <!-- Status bar and camera -->
-    <text x="58" y="57" fill="#EAE7DF" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600">9:41</text>
-    <rect x="225" y="38" width="62" height="15" rx="7.5" fill="#050505"/>
-    <circle cx="274" cy="45.5" r="2.1" fill="#282723"/>
-    <g stroke="#EAE7DF" stroke-linecap="round" stroke-width="1.4" opacity=".86">
-      <path d="M409 48c3.3-3.2 8.3-3.2 11.6 0M412 51c1.8-1.8 4.2-1.8 6 0M414.8 53.5h.4"/>
-      <path d="M431 45h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/>
-      <path d="M449 48v7"/>
-    </g>
-    <rect x="433" y="47" width="10" height="5" rx="1" fill="#D7CEBD"/>
+    <!-- LUMA logo and wordmark -->
+    <rect x="22" y="19" width="38" height="38" rx="12" fill="#191917" stroke="#3B3933"/>
+    <path d="M41 23c2.1 7.3 3.5 8.8 11 12-7.5 3.2-8.9 4.7-11 12-2.1-7.3-3.5-8.8-11-12 7.5-3.2 8.9-4.7 11-12Z" fill="url(#mark)"/>
+    <path d="M41 25c0 5.4-5.8 10.3-9.3 10.3M41 25c0 5.4 5.8 10.3 9.3 10.3" stroke="#FFF" stroke-opacity=".5" stroke-width=".65"/>
+    <text x="72" y="36" fill="#F2F0EB" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="600" letter-spacing="4.1">LUMA</text>
+    <text x="73" y="50" fill="#8E897F" font-family="Inter,Arial,sans-serif" font-size="6.2" letter-spacing="1.9">PERSONAL LIFE OS</text>
 
-    <!-- Brand lockup from the LUMA identity -->
-    <rect x="57" y="72" width="38" height="38" rx="12" fill="#191917" stroke="#3B3933"/>
-    <path d="M76 77c2.1 7.3 3.5 8.8 11 12-7.5 3.2-8.9 4.7-11 12-2.1-7.3-3.5-8.8-11-12 7.5-3.2 8.9-4.7 11-12Z" fill="url(#metal)"/>
-    <text x="105" y="91" fill="#F2F0EB" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="600" letter-spacing="4.2">LUMA</text>
-    <text x="106" y="104" fill="#8E897F" font-family="Inter,Arial,sans-serif" font-size="5.8" letter-spacing="2">PERSONAL LIFE OS</text>
-
-    <!-- Existing login-page hero copy -->
-    <text x="57" y="151" fill="#B7A88D" font-family="Inter,Arial,sans-serif" font-size="8.5" font-weight="500" letter-spacing="1.6">A LITTLE MORE ROOM TO LIVE</text>
-    <text x="56" y="187" fill="#F3F1EC" font-family="Inter,Arial,sans-serif" font-size="27" font-weight="500" letter-spacing="-1.25">Know what matters</text>
-    <text x="56" y="217" fill="#B8AE9D" font-family="Inter,Arial,sans-serif" font-size="27" font-weight="500" letter-spacing="-1.25">today.</text>
-    <text x="57" y="239" fill="#99958C" font-family="Inter,Arial,sans-serif" font-size="9.5">Plan tasks, build routines, keep goals in view, and track</text>
-    <text x="57" y="254" fill="#99958C" font-family="Inter,Arial,sans-serif" font-size="9.5">everyday spending in one calmer workspace.</text>
-    <g opacity=".42" transform="translate(362 125) scale(.55)">
-      <ellipse cx="51" cy="47" rx="70" ry="32" transform="rotate(-27 51 47)" stroke="#D7CBB3" stroke-opacity=".3"/>
-      <path d="M51 22c3.6 15.4 8.6 20.4 24 25-15.4 3.6-20.4 8.6-24 25-3.6-16.4-8.6-21.4-24-25 15.4-4.6 20.4-9.6 24-25Z" fill="#D8CDBA" fill-opacity=".8"/>
+    <!-- Quiet orbital brand graphic -->
+    <g opacity=".48" transform="translate(390 58)">
+      <ellipse cx="42" cy="34" rx="46" ry="21" transform="rotate(-25 42 34)" stroke="#CFC4AE" stroke-opacity=".36"/>
+      <ellipse cx="42" cy="34" rx="33" ry="15" transform="rotate(26 42 34)" stroke="#CFC4AE" stroke-opacity=".18"/>
+      <path d="M42 17c2.4 10.2 5.8 13.6 16 17-10.2 2.4-13.6 5.8-16 17-2.4-11.2-5.8-14.6-16-17 10.2-3.4 13.6-6.8 16-17Z" fill="url(#mark)"/>
     </g>
 
-    <!-- Sign-in form -->
-    <text x="57" y="303" fill="#B7A88D" font-family="Inter,Arial,sans-serif" font-size="8" letter-spacing="1.5">YOUR SPACE IS READY</text>
-    <text x="56" y="340" fill="#F3F1EC" font-family="Inter,Arial,sans-serif" font-size="25" font-weight="500" letter-spacing="-1.1">Welcome back.</text>
-    <text x="57" y="360" fill="#99958C" font-family="Inter,Arial,sans-serif" font-size="9.5">Sign in to pick up where you left off.</text>
+    <!-- Hero copy follows the live mobile login layout -->
+    <text x="22" y="99" fill="#B7A88D" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="500" letter-spacing="1.7">A LITTLE MORE ROOM TO LIVE</text>
+    <text x="21" y="143" fill="#F3F1EC" font-family="Inter,Arial,sans-serif" font-size="31" font-weight="500" letter-spacing="-1.65">Know what matters</text>
+    <text x="21" y="178" fill="#B8AE9D" font-family="Inter,Arial,sans-serif" font-size="31" font-weight="500" letter-spacing="-1.65">today.</text>
+    <text x="22" y="204" fill="#99958C" font-family="Inter,Arial,sans-serif" font-size="11">Plan tasks, build routines, keep goals in view, and track</text>
+    <text x="22" y="223" fill="#99958C" font-family="Inter,Arial,sans-serif" font-size="11">everyday spending in one calmer workspace.</text>
 
-    <text x="57" y="399" fill="#C8C4BB" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="500">Email address</text>
-    <rect x="56.5" y="408.5" width="391" height="43" rx="7.5" fill="#10100F" stroke="#37352F"/>
-    <text x="69" y="435" fill="#77746D" font-family="Inter,Arial,sans-serif" font-size="11">you@example.com</text>
+    <!-- Login heading -->
+    <text x="22" y="290" fill="#B7A88D" font-family="Inter,Arial,sans-serif" font-size="9" letter-spacing="1.6">YOUR SPACE IS READY</text>
+    <text x="21" y="333" fill="#F3F1EC" font-family="Inter,Arial,sans-serif" font-size="29" font-weight="500" letter-spacing="-1.35">Welcome back.</text>
+    <text x="22" y="357" fill="#99958C" font-family="Inter,Arial,sans-serif" font-size="11">Sign in to pick up where you left off.</text>
 
-    <text x="57" y="474" fill="#C8C4BB" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="500">Password</text>
-    <text x="447" y="474" fill="#C6B89D" font-family="Inter,Arial,sans-serif" font-size="8.5" text-anchor="end">Forgot password?</text>
-    <rect x="56.5" y="483.5" width="391" height="43" rx="7.5" fill="#10100F" stroke="#37352F"/>
-    <text x="70" y="509" fill="#77746D" font-family="Inter,Arial,sans-serif" font-size="11">Your password</text>
+    <!-- Form fields -->
+    <text x="22" y="404" fill="#C8C4BB" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="500">Email address</text>
+    <rect x="21.5" y="414.5" width="469" height="52" rx="8" fill="#0E0E0D" stroke="#37352F"/>
+    <text x="35" y="447" fill="#77746D" font-family="Inter,Arial,sans-serif" font-size="14">you@example.com</text>
 
-    <rect x="56" y="547" width="392" height="48" rx="8" fill="url(#button)"/>
-    <text x="74" y="576" fill="#25231F" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="600">Sign in</text>
-    <path d="M420 571h13m-5-5 5 5-5 5" stroke="#37332B" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4"/>
+    <text x="22" y="493" fill="#C8C4BB" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="500">Password</text>
+    <text x="490" y="493" fill="#C6B89D" font-family="Inter,Arial,sans-serif" font-size="11" text-anchor="end">Forgot password?</text>
+    <rect x="21.5" y="504.5" width="469" height="52" rx="8" fill="#0E0E0D" stroke="#37352F"/>
+    <text x="35" y="537" fill="#77746D" font-family="Inter,Arial,sans-serif" font-size="14">Your password</text>
 
-    <text x="252" y="631" fill="#C6B89D" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="600" text-anchor="middle">Forgot password?</text>
-    <text x="177" y="669" fill="#858178" font-family="Inter,Arial,sans-serif" font-size="9.5" text-anchor="end">New to LUMA?</text>
-    <text x="187" y="669" fill="#D3C4A5" font-family="Inter,Arial,sans-serif" font-size="9.5" font-weight="600">Create an account</text>
+    <!-- Main action -->
+    <rect x="21" y="578" width="470" height="56" rx="9" fill="url(#cta)"/>
+    <text x="36" y="612" fill="#25231F" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="600">Sign in</text>
+    <path d="M464 606h16m-6-6 6 6-6 6" stroke="#37332B" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
 
-    <!-- Install card shown in the supplied mobile login screenshot -->
-    <rect x="56.5" y="696.5" width="391" height="104" rx="8.5" fill="#151513" stroke="#302E29"/>
-    <rect x="68" y="708" width="29" height="29" rx="8" fill="#201F1C" stroke="#39362F"/>
-    <path d="M82.5 712c1.5 5.1 2.5 6.2 7.8 8.5-5.3 2.3-6.3 3.4-7.8 8.5-1.5-5.1-2.5-6.2-7.8-8.5 5.3-2.3 6.3-3.4 7.8-8.5Z" fill="url(#metal)"/>
-    <text x="105" y="720" fill="#DCD8CE" font-family="Inter,Arial,sans-serif" font-size="8.5" font-weight="600">Take LUMA with you</text>
-    <text x="105" y="735" fill="#89867F" font-family="Inter,Arial,sans-serif" font-size="7.2">Install the app shortcut for a focused, full-screen experience.</text>
-    <text x="69" y="753" fill="#89867F" font-family="Inter,Arial,sans-serif" font-size="7.2">Your data still syncs through your account.</text>
-    <rect x="68" y="765" width="90" height="25" rx="5" fill="#1B1A18" stroke="#3B3933"/>
-    <text x="113" y="781" fill="#E7E2D8" font-family="Inter,Arial,sans-serif" font-size="8" font-weight="600" text-anchor="middle">Install LUMA</text>
-    <text x="169" y="781" fill="#C6B89D" font-family="Inter,Arial,sans-serif" font-size="8">How to install</text>
+    <!-- Account links -->
+    <text x="256" y="679" fill="#D0C3A9" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="middle">Forgot password?</text>
+    <text x="229" y="722" fill="#858178" font-family="Inter,Arial,sans-serif" font-size="12" text-anchor="end">New to LUMA?</text>
+    <text x="240" y="722" fill="#D3C4A5" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600">Create an account</text>
+
+    <!-- App installation card -->
+    <rect x="21.5" y="748.5" width="469" height="132" rx="10" fill="#151513" stroke="#302E29"/>
+    <rect x="34" y="761" width="36" height="36" rx="9" fill="#201F1C" stroke="#39362F"/>
+    <path d="M52 765c1.8 6.2 3 7.5 9.4 10-6.4 2.5-7.6 3.8-9.4 10-1.8-6.2-3-7.5-9.4-10 6.4-2.5 7.6-3.8 9.4-10Z" fill="url(#mark)"/>
+    <text x="80" y="774" fill="#DCD8CE" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="600">Take LUMA with you</text>
+    <text x="80" y="793" fill="#89867F" font-family="Inter,Arial,sans-serif" font-size="9.5">Install the app shortcut for a focused, full-screen experience.</text>
+    <text x="80" y="809" fill="#89867F" font-family="Inter,Arial,sans-serif" font-size="9.5">Your data still syncs through your account.</text>
+    <rect x="34" y="824" width="108" height="38" rx="7" fill="#1B1A18" stroke="#3B3933"/>
+    <text x="88" y="848" fill="#E7E2D8" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="600" text-anchor="middle">Install LUMA</text>
+    <text x="157" y="848" fill="#C1B397" font-family="Inter,Arial,sans-serif" font-size="10">How to install</text>
 
     <!-- Privacy footer -->
-    <path d="M57 823.5h390" stroke="#292824"/>
-    <g transform="translate(59 839) scale(.72)" stroke="#B7A88D" stroke-width="1.3">
-      <path d="M10 1.5 17 4v5.2c0 4.7-3 8-7 9.8-4-1.8-7-5.1-7-9.8V4l7-2.5Z"/>
-      <path d="m7.2 9.8 2 2 4.1-4.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22 922.5h468" stroke="#292824"/>
+    <g transform="translate(24 940)" stroke="#B7A88D" stroke-width="1.4">
+      <path d="M9 1.5 16 4v5.2c0 4.7-3 8-7 9.8-4-1.8-7-5.1-7-9.8V4l7-2.5Z"/>
+      <path d="m6.2 9.8 2 2 4.1-4.3" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-    <text x="81" y="853" fill="#B9B4A9" font-family="Inter,Arial,sans-serif" font-size="8.5">Your account stays private.</text>
-    <text x="244" y="853" fill="#C8B99C" font-family="Inter,Arial,sans-serif" font-size="8.5">Privacy</text>
-    <circle cx="285" cy="850" r="1" fill="#77736A"/>
-    <text x="296" y="853" fill="#C8B99C" font-family="Inter,Arial,sans-serif" font-size="8.5">Terms</text>
+    <text x="52" y="957" fill="#B9B4A9" font-family="Inter,Arial,sans-serif" font-size="11">Your account stays private.</text>
+    <text x="239" y="957" fill="#C8B99C" font-family="Inter,Arial,sans-serif" font-size="11">Privacy</text>
+    <circle cx="291" cy="953" r="1.2" fill="#77736A"/>
+    <text x="304" y="957" fill="#C8B99C" font-family="Inter,Arial,sans-serif" font-size="11">Terms</text>
 
-    <!-- iPhone-style home indicator -->
-    <rect x="190" y="1109" width="132" height="4" rx="2" fill="#E5E2DC" fill-opacity=".64"/>
+    <!-- Home indicator at the bottom of the phone -->
+    <rect x="207" y="1047" width="98" height="4" rx="2" fill="#E5E2DC" fill-opacity=".65"/>
   </g>
-
-  <rect x="39.5" y="29.5" width="433" height="1101" rx="38.5" stroke="#E6DECF" stroke-opacity=".12"/>
+  <rect x="6.5" y="6.5" width="499" height="1067" rx="31.5" stroke="#E6DECF" stroke-opacity=".13"/>
 </svg>

@@ -1003,14 +1003,16 @@ function AuthPage({ checking, unverified, email, mailDebug, verificationUrl, err
     <section className="auth-card">
       <div className="auth-story">
         <a className="auth-brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
-        <svg className="auth-mobile-art" viewBox="0 0 180 150" fill="none" aria-hidden="true" focusable="false">
-          <ellipse cx="94" cy="75" rx="78" ry="37" transform="rotate(-27 94 75)" stroke="currentColor" strokeOpacity=".22"/>
-          <ellipse cx="94" cy="75" rx="57" ry="27" transform="rotate(28 94 75)" stroke="currentColor" strokeOpacity=".12"/>
-          <path d="M94 43c4.7 20.3 11.7 27.3 32 32-20.3 4.7-27.3 11.7-32 32-4.7-20.3-11.7-27.3-32-32 20.3-4.7 27.3-11.7 32-32Z" fill="currentColor" fillOpacity=".82"/>
-          <circle cx="157" cy="37" r="2" fill="currentColor" fillOpacity=".7"/>
+        <svg className="auth-brand-art" viewBox="0 0 360 280" fill="none" aria-hidden="true" focusable="false">
+          <defs><radialGradient id="auth-art-glow"><stop stopColor="#C9B99C" stopOpacity=".24"/><stop offset="1" stopColor="#C9B99C" stopOpacity="0"/></radialGradient></defs>
+          <ellipse cx="182" cy="139" rx="159" ry="74" transform="rotate(-27 182 139)" fill="url(#auth-art-glow)"/>
+          <ellipse cx="182" cy="139" rx="145" ry="63" transform="rotate(-27 182 139)" stroke="currentColor" strokeOpacity=".24"/>
+          <ellipse cx="182" cy="139" rx="108" ry="47" transform="rotate(27 182 139)" stroke="currentColor" strokeOpacity=".14"/>
+          <image href="/luma-symbol.svg" x="125" y="82" width="114" height="114"/>
+          <circle cx="311" cy="64" r="3" fill="currentColor" fillOpacity=".72"/>
+          <circle cx="67" cy="217" r="1.8" fill="currentColor" fillOpacity=".48"/>
         </svg>
         <div className="auth-story-copy"><span className="eyebrow">A LITTLE MORE ROOM TO LIVE</span><h1>Know what matters <em>today.</em></h1><p>Plan tasks, build routines, keep goals in view, and track everyday spending in one calmer workspace.</p></div>
-        <div className="auth-orbit" aria-hidden="true"><span/><i/><b/></div>
         <div className="auth-privacy"><span>✦</span> Your personal space, made yours.</div>
       </div>
       <div className="auth-form-wrap">
