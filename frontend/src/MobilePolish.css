@@ -1,0 +1,90 @@
+@media (max-width: 760px) {
+  .nav .nav-item:not(.active) {
+    font-size: 11px;
+  }
+
+  .nav .mobile-overflow-item {
+    display: none;
+  }
+
+  .mobile-more-menu {
+    z-index: 20;
+    max-height: calc(100dvh - 110px - env(safe-area-inset-top));
+    overflow-y: auto;
+  }
+
+  .mobile-more-menu button {
+    min-height: 48px;
+    font-size: 14px;
+  }
+
+  .welcome p,
+  .overview-welcome p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .eyebrow {
+    font-size: 11px;
+  }
+
+  .summary-copy strong {
+    font-size: 13px;
+  }
+
+  .summary-copy span,
+  .section-heading p,
+  .task-description,
+  .task-date {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .task-title {
+    font-size: 14px;
+  }
+
+  .settings-card-heading strong {
+    font-size: 14px;
+  }
+
+  .settings-card-heading small {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .settings-field {
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .settings-field input,
+  .settings-field select {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+
+  .settings-hint,
+  .settings-shortcuts {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+
+.mobile-more-menu-light {
+  border-color: #dedbd4;
+  background: rgba(250, 249, 247, 0.98);
+  box-shadow: 0 16px 45px #0002;
+}
+
+.mobile-more-menu-light button {
+  color: #49463f;
+}
+
+.mobile-more-menu-light button:hover,
+.mobile-more-menu-light button:focus-visible,
+.mobile-more-menu-light button[aria-current='page'] {
+  background: #efede8;
+  color: #282721;
+}

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import './App.css'
 import './Brand.css'
 import './Account.css'
+import './MobilePolish.css'
 
 type Task = { id: number; title: string; description: string | null; due_date: string | null; schedule_date: string | null; schedule_time: string | null; reminder_at: string | null; duration_minutes: number | null; priority: 'low' | 'medium' | 'high'; completed: boolean; completed_at: string | null; created_at?: string }
 type Draft = { title: string; description: string; due_date: string; schedule_date: string; schedule_time: string; reminder_at: string; duration_minutes: number; priority: Task['priority'] }
@@ -792,16 +794,16 @@ function App() {
       <a className="brand" href="/" aria-label="LUMA home"><span className="brand-mark"><LumaMark /></span><span className="brand-lockup"><strong>LUMA</strong><small>PERSONAL LIFE OS</small></span></a>
       <div className="workspace-label">{tr('Workspace')}</div>
       <nav ref={mobileNavRef} className="nav" aria-label="Primary navigation">
-        {primaryNavigation.map(item => <button key={item.view} className={`nav-item ${view === item.view ? 'active' : ''}`} aria-current={view === item.view ? 'page' : undefined} onClick={() => setView(item.view)}><span className="nav-icon">{item.icon}</span>{item.label}{item.view === 'today' && <span className="nav-count">{tasks.filter(task => !task.completed && isInTodayFocus(task)).length}</span>}</button>)}
+        {primaryNavigation.map(item => <button key={item.view} className={`nav-item ${view === item.view ? 'active' : ''} ${moreViews.includes(item.view) ? 'mobile-overflow-item' : ''}`} aria-current={view === item.view ? 'page' : undefined} onClick={() => setView(item.view)}><span className="nav-icon">{item.icon}</span>{item.label}{item.view === 'today' && <span className="nav-count">{tasks.filter(task => !task.completed && isInTodayFocus(task)).length}</span>}</button>)}
         <button className={`nav-item mobile-more-toggle ${mobileMoreOpen || moreViewActive ? 'active' : ''}`} onClick={() => setMobileMoreOpen(open => !open)} aria-expanded={mobileMoreOpen} aria-controls="mobile-more-menu" aria-current={moreViewActive ? 'page' : undefined}><span className="nav-icon">···</span>{tr('More')}</button>
       </nav>
-      {mobileMoreOpen && <nav ref={mobileMoreRef} id="mobile-more-menu" className="mobile-more-menu" aria-label="More navigation">
+      {mobileMoreOpen && createPortal(<nav ref={mobileMoreRef} id="mobile-more-menu" className={`mobile-more-menu ${resolvedTheme === 'light' ? 'mobile-more-menu-light' : ''}`} aria-label={tr('More')}>
         <button aria-current={view === 'goals' ? 'page' : undefined} onClick={() => setView('goals')}><span>↗</span>{tr('Goals')}</button>
         <button aria-current={view === 'finance' ? 'page' : undefined} onClick={() => setView('finance')}><span>Rp</span>{tr('Finance')}</button>
         <button aria-current={view === 'insights' ? 'page' : undefined} onClick={() => setView('insights')}><span>▥</span>{tr('Insights')}</button>
         <button aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><span>⚙</span>{tr('Settings')}</button>
         <button aria-current={view === 'all' ? 'page' : undefined} onClick={() => setView('all')}><span>☷</span>{tr('All tasks')}</button>
-      </nav>}
+      </nav>, document.body)}
       <div className="sidebar-bottom"><div className="avatar">{preferences.displayName.trim().charAt(0).toUpperCase() || 'L'}</div><div className="profile-copy"><strong>{preferences.displayName}</strong><span>{authUser?.email}</span></div><button className="profile-more logout-button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out">↗</button></div>
     </aside>
 
