@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Goal;
 use App\Models\Task;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +39,200 @@ class PersonalWorkspaceTest extends TestCase
 
         $this->deleteJson("/api/tasks/{$task['id']}")->assertNoContent();
         $this->assertDatabaseMissing('tasks', ['id' => $task['id']]);
+    }
+
+    public function test_completed_recurring_task_creates_one_future_occurrence_on_its_original_timezone_schedule(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-19 12:00:00', 'UTC'));
+        $this->assertSame('2026-12-19 12:00:00', now()->toDateTimeString());
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+
+        $task = $this->postJson('/api/tasks', [
+            'title' => 'Daily review',
+            'priority' => 'medium',
+            'schedule_date' => '2026-12-15',
+            'recurrence_frequency' => 'daily',
+            'recurrence_timezone' => 'UTC',
+        ])->assertCreated()->assertJsonPath('recurrence_timezone', 'UTC')->json();
+
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Daily review',
+            'priority' => 'medium',
+            'schedule_date' => '2026-12-15',
+            'recurrence_frequency' => 'daily',
+            'recurrence_timezone' => 'UTC',
+            'completed' => true,
+        ])->assertOk()->assertJsonPath('completed', true)->assertJsonPath('next_occurrence.schedule_date', '2026-12-20');
+
+        $this->assertDatabaseHas('tasks', [
+            'user_id' => $user->id,
+            'title' => 'Daily review',
+            'schedule_date' => '2026-12-20',
+            'recurrence_occurrence' => 5,
+            'completed' => false,
+        ]);
+
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Daily review',
+            'priority' => 'medium',
+            'schedule_date' => '2026-12-15',
+            'recurrence_frequency' => 'daily',
+            'recurrence_timezone' => 'UTC',
+            'completed' => false,
+        ])->assertOk();
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Daily review',
+            'priority' => 'medium',
+            'schedule_date' => '2026-12-15',
+            'recurrence_frequency' => 'daily',
+            'recurrence_timezone' => 'UTC',
+            'completed' => true,
+        ])->assertOk()->assertJsonPath('next_occurrence', null);
+
+        $this->assertDatabaseCount('tasks', 2);
+    }
+
+    public function test_monthly_recurrence_keeps_the_original_day_through_short_months(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-03-01 10:00:00', 'UTC'));
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $task = $this->postJson('/api/tasks', [
+            'title' => 'Monthly review',
+            'priority' => 'low',
+            'schedule_date' => '2027-01-31',
+            'recurrence_frequency' => 'monthly',
+            'recurrence_timezone' => 'UTC',
+        ])->assertCreated()->json();
+
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Monthly review', 'priority' => 'low', 'schedule_date' => '2027-01-31',
+            'recurrence_frequency' => 'monthly', 'recurrence_timezone' => 'UTC', 'completed' => true,
+        ])->assertOk()->assertJsonPath('next_occurrence.schedule_date', '2027-03-31');
+
+        $next = Task::query()->where('recurrence_series_id', $task['recurrence_series_id'])->where('recurrence_occurrence', 2)->firstOrFail();
+        $this->travelTo('2027-03-31 10:00:00 UTC');
+        $this->putJson("/api/tasks/{$next->id}", [
+            'title' => 'Monthly review', 'priority' => 'low', 'schedule_date' => '2027-03-31',
+            'recurrence_frequency' => 'monthly', 'recurrence_timezone' => 'UTC', 'completed' => true,
+        ])->assertOk()->assertJsonPath('next_occurrence.schedule_date', '2027-04-30');
+    }
+
+    public function test_weekly_recurrence_stays_on_its_original_weekday(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 12:00:00', 'UTC'));
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $task = $this->postJson('/api/tasks', [
+            'title' => 'Weekly review', 'priority' => 'medium', 'schedule_date' => '2026-12-08',
+            'recurrence_frequency' => 'weekly', 'recurrence_timezone' => 'UTC',
+        ])->assertCreated()->json();
+
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Weekly review', 'priority' => 'medium', 'schedule_date' => '2026-12-08',
+            'recurrence_frequency' => 'weekly', 'recurrence_timezone' => 'UTC', 'completed' => true,
+        ])->assertOk()->assertJsonPath('next_occurrence.schedule_date', '2026-12-22');
+    }
+
+    public function test_recurring_subtasks_are_rejected_and_timezone_date_anchors_are_not_shifted(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-19 12:00:00', 'UTC'));
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $parent = $this->postJson('/api/tasks', ['title' => 'Plan event', 'priority' => 'medium'])->assertCreated()->json();
+        $child = $this->postJson('/api/tasks', [
+            'title' => 'Book venue', 'priority' => 'medium', 'parent_task_id' => $parent['id'],
+        ])->assertCreated()->json();
+        $this->putJson("/api/tasks/{$child['id']}", [
+            'title' => 'Book venue', 'priority' => 'medium', 'parent_task_id' => $parent['id'],
+            'recurrence_frequency' => 'weekly', 'recurrence_timezone' => 'America/Los_Angeles',
+        ])->assertUnprocessable()->assertJsonValidationErrors('recurrence_frequency');
+
+        $task = $this->postJson('/api/tasks', [
+            'title' => 'West coast routine', 'priority' => 'low', 'schedule_date' => '2026-12-15',
+            'recurrence_frequency' => 'daily', 'recurrence_timezone' => 'America/Los_Angeles',
+        ])->assertCreated()->json();
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'West coast routine', 'priority' => 'low', 'schedule_date' => '2026-12-15',
+            'recurrence_frequency' => 'daily', 'recurrence_timezone' => 'America/Los_Angeles', 'completed' => true,
+        ])->assertOk()->assertJsonPath('next_occurrence.schedule_date', '2026-12-20');
+    }
+
+    public function test_subtasks_are_limited_to_one_level_and_survive_parent_deletion(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $parent = $this->postJson('/api/tasks', ['title' => 'Prepare launch', 'priority' => 'high'])->assertCreated()->json();
+        $child = $this->postJson('/api/tasks', [
+            'title' => 'Draft announcement', 'priority' => 'medium', 'parent_task_id' => $parent['id'],
+        ])->assertCreated()->assertJsonPath('parent_task_id', $parent['id'])->json();
+
+        $this->postJson('/api/tasks', [
+            'title' => 'Nested child', 'priority' => 'low', 'parent_task_id' => $child['id'],
+        ])->assertUnprocessable();
+
+        $this->deleteJson("/api/tasks/{$parent['id']}")->assertNoContent();
+        $this->assertDatabaseHas('tasks', ['id' => $child['id'], 'parent_task_id' => null]);
+    }
+
+    public function test_schedule_move_changes_only_the_schedule_date(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $task = $this->postJson('/api/tasks', [
+            'title' => 'Move me', 'priority' => 'medium', 'due_date' => '2026-12-20', 'schedule_date' => '2026-12-16',
+        ])->assertCreated()->json();
+
+        $this->patchJson("/api/tasks/{$task['id']}/schedule", ['schedule_date' => '2027-01-02'])
+            ->assertOk()->assertJsonPath('schedule_date', '2027-01-02')->assertJsonPath('due_date', '2026-12-20');
+        $this->assertDatabaseHas('tasks', ['id' => $task['id'], 'schedule_date' => '2027-01-02', 'due_date' => '2026-12-20']);
+    }
+
+    public function test_tasks_can_be_linked_unlinked_and_kept_when_a_goal_is_deleted(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $goal = Goal::create(['user_id' => $user->id, 'title' => 'Write a book', 'start_date' => '2026-12-01', 'status' => 'active']);
+        $task = $this->postJson('/api/tasks', [
+            'title' => 'Write chapter one', 'priority' => 'medium', 'goal_id' => $goal->id,
+        ])->assertCreated()->assertJsonPath('goal_id', $goal->id)->json();
+
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Write chapter one', 'priority' => 'medium', 'goal_id' => null,
+        ])->assertOk()->assertJsonPath('goal_id', null);
+        $this->putJson("/api/tasks/{$task['id']}", [
+            'title' => 'Write chapter one', 'priority' => 'medium', 'goal_id' => $goal->id,
+        ])->assertOk();
+
+        $this->deleteJson("/api/goals/{$goal->id}")->assertNoContent();
+        $this->assertDatabaseHas('tasks', ['id' => $task['id'], 'goal_id' => null]);
+    }
+
+    public function test_task_cannot_link_to_a_goal_owned_by_another_user(): void
+    {
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $otherUser = User::factory()->create(['email_verified_at' => now()]);
+        $goal = Goal::create(['user_id' => $owner->id, 'title' => 'Private goal', 'start_date' => '2026-12-01', 'status' => 'active']);
+        $this->actingAs($otherUser)->postJson('/api/tasks', [
+            'title' => 'Unauthorized link', 'priority' => 'medium', 'goal_id' => $goal->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('goal_id');
+    }
+
+    public function test_notes_default_to_plain_text_and_support_markdown_format_metadata(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+        $plain = $this->postJson('/api/notes', ['title' => 'Old-style note', 'content' => '# Kept as text'])
+            ->assertCreated()->assertJsonPath('content_format', 'plain')->json();
+        $markdown = $this->postJson('/api/notes', [
+            'title' => 'Markdown note', 'content' => '**Bold**', 'content_format' => 'markdown',
+        ])->assertCreated()->assertJsonPath('content_format', 'markdown')->json();
+
+        $this->putJson("/api/notes/{$plain['id']}", [
+            'title' => 'Old-style note', 'content' => '# Kept as text', 'content_format' => 'markdown',
+        ])->assertOk()->assertJsonPath('content_format', 'markdown');
+        $this->assertDatabaseHas('notes', ['id' => $markdown['id'], 'content' => '**Bold**', 'content_format' => 'markdown']);
     }
 
     public function test_workspace_data_is_private_to_its_owner(): void
@@ -152,14 +348,14 @@ class PersonalWorkspaceTest extends TestCase
     {
         $owner = User::factory()->create(['email_verified_at' => now()]);
         $otherUser = User::factory()->create(['email_verified_at' => now()]);
-        $goal = \App\Models\Goal::create([
+        $goal = Goal::create([
             'user_id' => $owner->id,
             'title' => 'Private goal',
             'start_date' => '2026-12-01',
             'status' => 'active',
         ]);
         $milestone = $goal->milestones()->create(['title' => 'Private milestone']);
-        $otherGoal = \App\Models\Goal::create([
+        $otherGoal = Goal::create([
             'user_id' => $otherUser->id,
             'title' => 'Other goal',
             'start_date' => '2026-12-01',

@@ -20,4 +20,9 @@ class Goal extends Model
     {
         return $this->hasMany(Milestone::class);
     }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
 }

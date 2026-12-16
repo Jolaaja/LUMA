@@ -8,7 +8,9 @@ class Note extends Model
 {
     use BelongsToAuthenticatedUser;
 
-    protected $fillable = ['title', 'content', 'category', 'tags', 'pinned', 'favorite', 'archived'];
+    protected $attributes = ['content_format' => 'plain'];
+
+    protected $fillable = ['title', 'content', 'content_format', 'category', 'tags', 'pinned', 'favorite', 'archived'];
 
     protected function casts(): array
     {

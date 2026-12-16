@@ -34,6 +34,7 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::delete('push/subscriptions', [PushSubscriptionController::class, 'destroy'])->middleware('throttle:10,1');
     Route::post('push/test', [PushSubscriptionController::class, 'sendTest'])->middleware('throttle:3,1');
     Route::apiResource('tasks', TaskController::class)->except('show');
+    Route::patch('tasks/{task}/schedule', [TaskController::class, 'moveSchedule']);
     Route::apiResource('habits', HabitController::class)->except('show');
     Route::post('habits/{habit}/check-ins', [HabitCheckInController::class, 'store']);
     Route::delete('habits/{habit}/check-ins/{date}', [HabitCheckInController::class, 'destroy'])->where('date', '\\d{4}-\\d{2}-\\d{2}');

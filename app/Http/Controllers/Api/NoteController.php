@@ -53,6 +53,7 @@ class NoteController extends Controller
         return $request->validate([
             'title' => ['required', 'string', 'max:180'],
             'content' => ['nullable', 'string', 'max:100000'],
+            'content_format' => ['sometimes', 'in:plain,markdown'],
             'category' => ['nullable', 'string', 'max:60'],
             'tags' => ['nullable', 'array', 'max:12'],
             'tags.*' => ['string', 'max:32'],

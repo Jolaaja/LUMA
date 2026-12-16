@@ -96,3 +96,359 @@
   background: #efede8;
   color: #282721;
 }
+
+.planner-toolbar-actions,
+.planner-view-toggle,
+.note-mode-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.planner-view-toggle,
+.note-mode-toggle {
+  padding: 3px;
+  border: 1px solid var(--luma-border, #292825);
+  border-radius: 8px;
+}
+
+.planner-view-toggle button,
+.note-mode-toggle button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--luma-muted, #85837e);
+}
+
+.planner-view-toggle button.selected,
+.note-mode-toggle button.selected {
+  background: var(--luma-surface-raised, #1c1c1a);
+  color: var(--luma-copy, #e8e7e5);
+}
+
+.planner-view-toggle button:disabled,
+.note-mode-toggle button:disabled {
+  opacity: 0.45;
+}
+
+.month-calendar {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.month-weekdays,
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month-weekdays {
+  border-bottom: 1px solid var(--luma-border, #292825);
+}
+
+.month-weekdays span {
+  min-width: 0;
+  padding: 10px 2px;
+  color: var(--luma-muted, #85837e);
+  text-align: center;
+  font-size: 11px;
+}
+
+.month-day {
+  min-width: 0;
+  min-height: 112px;
+  overflow: hidden;
+  padding: 5px;
+  border-right: 1px solid var(--luma-border, #292825);
+  border-bottom: 1px solid var(--luma-border, #292825);
+  background: var(--luma-canvas, #101010);
+}
+
+.month-day.outside-month {
+  opacity: 0.48;
+}
+
+.month-day.selected-day {
+  box-shadow: inset 0 0 0 1px var(--luma-accent, #d4cbbb);
+}
+
+.month-day-number {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--luma-copy, #e8e7e5);
+}
+
+.month-day.is-today .month-day-number {
+  background: var(--luma-accent, #d4cbbb);
+  color: var(--luma-accent-ink, #24221e);
+}
+
+.month-day-tasks {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.month-task {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 4px;
+  background: var(--luma-surface-raised, #1c1c1a);
+}
+
+.month-task.is-complete {
+  opacity: 0.58;
+}
+
+.month-task-title,
+.month-task-move {
+  min-width: 0;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--luma-copy, #e8e7e5);
+}
+
+.month-task-title {
+  flex: 1;
+  overflow: hidden;
+  padding: 3px 5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+.month-task-move {
+  flex: none;
+  padding: 0 5px;
+  color: var(--luma-muted, #85837e);
+}
+
+.month-task-overflow {
+  padding-left: 4px;
+  color: var(--luma-muted, #85837e);
+  font-size: 10px;
+}
+
+.calendar-move-form {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-top: 1px solid var(--luma-border, #292825);
+}
+
+.calendar-move-form strong {
+  flex: 1 1 100%;
+  color: var(--luma-copy, #e8e7e5);
+}
+
+.calendar-move-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--luma-muted, #85837e);
+}
+
+.calendar-move-form input {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--luma-border, #292825);
+  border-radius: 6px;
+  background: var(--luma-surface, #151514);
+  color: var(--luma-copy, #e8e7e5);
+}
+
+.task-tree {
+  min-width: 0;
+}
+
+.task-row.task-subrow {
+  padding-left: 22px;
+}
+
+.subtask-branch {
+  color: var(--luma-muted, #85837e);
+  text-align: center;
+}
+
+.goal-linked-tasks {
+  display: grid;
+  gap: 5px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--luma-border, #292825);
+}
+
+.goal-linked-tasks > strong {
+  color: var(--luma-muted, #85837e);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.goal-linked-tasks button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--luma-copy, #e8e7e5);
+  text-align: left;
+}
+
+.goal-linked-tasks button small {
+  margin-left: auto;
+  color: var(--luma-muted, #85837e);
+}
+
+.note-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.note-format-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--luma-muted, #85837e);
+  font-size: 10px;
+}
+
+.note-format-select select {
+  min-height: 36px;
+  max-width: 104px;
+  border: 1px solid var(--luma-border, #292825);
+  border-radius: 5px;
+  background: var(--luma-surface, #151514);
+  color: var(--luma-copy, #e8e7e5);
+}
+
+.markdown-preview {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 17px 0;
+  color: var(--luma-copy, #e8e7e5);
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.markdown-preview p,
+.markdown-preview ul,
+.markdown-preview ol,
+.markdown-preview blockquote,
+.markdown-preview pre {
+  margin: 0 0 12px;
+}
+
+.markdown-preview blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--luma-accent, #d4cbbb);
+  color: var(--luma-muted, #85837e);
+}
+
+.markdown-preview pre,
+.markdown-preview code {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 4px;
+  background: var(--luma-surface-raised, #1c1c1a);
+  font-family: ui-monospace, monospace;
+}
+
+.markdown-preview pre {
+  padding: 10px;
+}
+
+.markdown-preview a {
+  color: var(--luma-accent, #d4cbbb);
+  text-decoration: underline;
+}
+
+.theme-light .month-task,
+.theme-light .planner-view-toggle button.selected,
+.theme-light .note-mode-toggle button.selected,
+.theme-light .markdown-preview pre,
+.theme-light .markdown-preview code {
+  background: var(--luma-surface-raised, #f1f0ec);
+}
+
+.theme-light .month-task-title,
+.theme-light .goal-linked-tasks button,
+.theme-light .markdown-preview {
+  color: var(--luma-copy, #393730);
+}
+
+@media (max-width: 760px) {
+  .planner-toolbar { height: auto; min-height: 55px; gap: 8px; padding: 8px 10px; }
+  .planner-toolbar-actions { gap: 4px; }
+  .planner-view-toggle button,
+  .note-mode-toggle button { min-height: 44px; padding-inline: 8px; }
+  .week-controls button,
+  .today-button,
+  .month-day-number,
+  .month-task-title,
+  .month-task-move,
+  .calendar-move-form button,
+  .calendar-move-form input { min-height: 44px; }
+  .week-controls button { min-width: 44px; }
+  .month-weekdays span { padding-block: 8px; font-size: 10px; }
+  .month-day { min-height: 82px; padding: 2px; }
+  .month-day-number { min-width: 36px; width: 100%; justify-content: start; padding-left: 5px; }
+  .month-task-title { min-height: 44px; padding-inline: 3px; font-size: 9px; }
+  .month-task-move { min-height: 44px; padding-inline: 3px; }
+  .month-task { gap: 0; }
+  .calendar-move-form { align-items: stretch; }
+  .calendar-move-form label { flex: 1 1 100%; }
+  .task-row.task-subrow { padding-left: 6px; }
+  .task-row .check-button,
+  .row-actions button,
+  .habit-actions button,
+  .goal-card-actions button,
+  .milestone-check,
+  .milestone-delete,
+  .close-button { min-width: 44px; min-height: 44px; }
+  .notes-layout { min-width: 0; }
+  .note-editor-toolbar { height: auto; min-height: 48px; align-items: flex-start; flex-wrap: wrap; padding-block: 7px; }
+  .note-editor-actions { width: 100%; flex-wrap: wrap; }
+  .note-editor-actions > button,
+  .note-format-select select { min-height: 44px; }
+  .note-format-select { flex: 1 1 100%; }
+  .note-format-select select { flex: 1; max-width: none; }
+  .markdown-preview { min-height: 180px; }
+  .goal-linked-tasks button { min-height: 44px; }
+}
+
+@media (max-width: 360px) {
+  .planner-toolbar { align-items: flex-start; flex-direction: column; }
+  .planner-toolbar-actions { width: 100%; justify-content: space-between; }
+  .month-day { min-height: 72px; }
+  .month-weekdays span { font-size: 9px; }
+  .month-task-title { font-size: 8px; }
+  .note-editor-actions { gap: 4px; }
+  .note-save-button { flex: 1; }
+}
+
+@media (max-width: 430px) {
+  .task-row { grid-template-columns: 44px minmax(0, 1fr) 7px 46px 80px; gap: 4px; }
+  .task-row .check-button,
+  .task-row .row-actions button { min-width: 44px; width: 44px; min-height: 44px; height: 44px; }
+  .month-task { min-width: 0; }
+  .month-task-title { min-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .month-task-move { display: none; }
+}

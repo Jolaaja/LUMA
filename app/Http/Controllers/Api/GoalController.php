@@ -14,7 +14,7 @@ class GoalController extends Controller
      */
     public function index(): JsonResponse
     {
-        return response()->json(Goal::query()->with('milestones')->orderBy('status')->orderByDesc('created_at')->get());
+        return response()->json(Goal::query()->with(['milestones', 'tasks.subtasks'])->orderBy('status')->orderByDesc('created_at')->get());
     }
 
     /**
@@ -22,7 +22,7 @@ class GoalController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        return response()->json(Goal::create($this->validated($request))->load('milestones'), 201);
+        return response()->json(Goal::create($this->validated($request))->load(['milestones', 'tasks.subtasks']), 201);
     }
 
     /**
@@ -35,7 +35,7 @@ class GoalController extends Controller
     {
         $goal->update($this->validated($request));
 
-        return response()->json($goal->fresh()->load('milestones'));
+        return response()->json($goal->fresh()->load(['milestones', 'tasks.subtasks']));
     }
 
     /**
